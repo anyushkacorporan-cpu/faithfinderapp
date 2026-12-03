@@ -667,6 +667,31 @@ Deno.serve(async (req) => {
       return json({ error: 'Ask for a refund on a paid ticket instead.' }, 409);
     }
 
+    // Not after the event. Cancelling a registration for something that
+    // already happened is not a cancellation, it is an edit to the past: the
+    // ticket is marked 'refunded', so an organiser looking back at who came
+    // to their November event finds one fewer person than was there. Nothing
+    // is at stake financially — the seat is free and the event is over — and
+    // that is exactly why it slipped through. The record is the thing being
+    // protected.
+    //
+    // ends_at is used where it exists and nothing else is substituted for
+    // it. An event with no recorded end is not treated as ended, the same way
+    // the create action refuses to treat a missing instant as a closed
+    // registration: refusing a real cancellation because a column was never
+    // filled is worse than allowing a pointless one.
+    const { data: evRow } = await admin
+      .from('events')
+      .select('ends_at')
+      .eq('id', ticket.event_id)
+      .maybeSingle();
+    if (evRow?.ends_at) {
+      const ended = Date.parse(String(evRow.ends_at));
+      if (!Number.isNaN(ended) && ended < Date.now()) {
+        return json({ error: 'That event has already happened.' }, 409);
+      }
+    }
+
     // Not after the door. A code that has been admitted has been used, and
     // handing the seat back then would let somebody attend and free it for
     // a second person.

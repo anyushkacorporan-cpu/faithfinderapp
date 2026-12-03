@@ -10,6 +10,8 @@ import { useThemeColors, ThemeColors } from '../src/lib/theme';
 import { useTranslation } from '../src/lib/i18n';
 import { useToast } from '../src/components/Toast';
 import { useConfirm } from '../src/components/Confirm';
+import { getEvents } from '../src/lib/eventsStore';
+import { hasEnded } from '../src/lib/eventTime';
 import { useTickets, syncTicketsFromServer, Ticket } from '../src/lib/ticketStore';
 import {
   fetchMyRefundRequests, requestRefund, escalateRefund, cancelRegistration, RefundRequest,
@@ -133,6 +135,16 @@ export default function MyTicketsScreen() {
           const request = requestFor(ticket.id);
           const refunded = ticket.status === 'refunded';
           const paid = ticket.totalPaid > 0;
+          // Whether the event is over. Read from the event rather than from
+          // the ticket, because a ticket keeps the date it was bought with
+          // and an organiser may have moved the event since.
+          //
+          // The server refuses a cancellation after the end either way. This
+          // is so the button is simply absent rather than present and then
+          // failing, which reads as the app being broken instead of the
+          // request being meaningless.
+          const liveEvent = getEvents().find(e => e.id === ticket.eventId);
+          const over = !!liveEvent && hasEnded(liveEvent);
           const policy = ticket.refundPolicy || 'standard';
           // Declined, or five business days gone with no answer.
           const canEscalate = !!request && !request.escalatedAt &&
@@ -247,7 +259,7 @@ export default function MyTicketsScreen() {
                   the seat and the event stayed full with a person in it who
                   was not coming. Nothing is owed, so nobody is asked — it
                   just goes back on sale. */}
-              {!paid && !refunded && (
+              {!paid && !refunded && !over && (
                 <TouchableOpacity
                   style={s.askBtn}
                   onPress={() => showConfirm({

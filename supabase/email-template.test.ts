@@ -174,6 +174,29 @@ test('every kind has a subject naming the event', () => {
   }
 });
 
+// ── Giving up a free seat ─────────────────────────────────────────────────
+
+test('a registration cannot be cancelled after the event has happened', () => {
+  // Found by cancelling a registration for an event twelve days past. No
+  // money is involved, which is why it slipped through: the thing at stake
+  // is the attendance record. Marking the ticket refunded makes it look as
+  // though that person was never registered, so an organiser looking back
+  // at who came finds one fewer than was there.
+  const fn = readFileSync(join(here, 'functions/payments/index.ts'), 'utf8');
+  const action = fn.slice(fn.indexOf("action === 'registration_cancel'"));
+  const body = action.slice(0, action.indexOf("action === 'refund_decide'"));
+  assert.match(body, /ends_at/, 'nothing checks whether the event is over');
+  assert.match(body, /That event has already happened/);
+});
+
+test('an event with no recorded end is not treated as ended', () => {
+  // Refusing a real cancellation because a column was never filled is worse
+  // than allowing a pointless one, and it is the same rule the create action
+  // applies to a missing registration deadline.
+  const fn = readFileSync(join(here, 'functions/payments/index.ts'), 'utf8');
+  assert.match(fn, /if \(evRow\?\.ends_at\) \{/);
+});
+
 // ── Subjects ──────────────────────────────────────────────────────────────
 
 test('every subject names the event', () => {
