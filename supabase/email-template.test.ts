@@ -131,6 +131,35 @@ test('buying a ticket flushes the queue', () => {
     'nothing nudges the server after a purchase');
 });
 
+test('every refund path flushes the queue too', () => {
+  // The same hole as the test above, left open on the three screens that
+  // 48 and 49 added mail to. A trigger writes the row; nothing on this
+  // project runs on a timer, so the row waits for a screen to call
+  // event-notify. Buying, editing and cancelling an event all did. Asking
+  // for a refund, approving one and declining one did not.
+  //
+  // It was visible in ticket_mail_queue rather than reasoned about: a
+  // refund notice written at 00:57 was sent at 01:27:48, the same second as
+  // an unrelated purchase, because that purchase was the next flush of any
+  // kind. The refund_requested and refunded rows written after it had
+  // sent_at null and stayed that way.
+  //
+  // A scheduled drain is the real answer and belongs on the server. These
+  // calls are the belt to its braces: they cost nothing, they cannot fail
+  // in a way the user sees, and they close the gap today.
+  const tickets = readFileSync(join(here, '..', 'app', 'my-tickets.tsx'), 'utf8');
+  assert.match(tickets, /await requestRefund\([\s\S]{0,1800}?flushEventNotices/,
+    "asking for a refund leaves the organiser's notice sitting in the queue");
+  assert.match(tickets, /await cancelRegistration\([\s\S]{0,900}?flushEventNotices/,
+    'giving up a seat does not flush');
+
+  const decide = readFileSync(join(here, '..', 'app', 'refund-requests.tsx'), 'utf8');
+  assert.match(decide, /await decideRefund\(request\.id, true\)[\s\S]{0,900}?flushEventNotices/,
+    "approving a refund leaves the buyer's refund email in the queue");
+  assert.match(decide, /await decideRefund\(declining\.id, false[\s\S]{0,900}?flushEventNotices/,
+    'declining a refund does not flush');
+});
+
 test('a queued row with no address is claimed, not retried forever', () => {
   assert.match(notify(), /if \(!address\) \{/);
 });

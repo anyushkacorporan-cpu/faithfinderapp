@@ -16,6 +16,7 @@ import { useTickets, syncTicketsFromServer, Ticket } from '../src/lib/ticketStor
 import {
   fetchMyRefundRequests, requestRefund, escalateRefund, cancelRegistration, RefundRequest,
 } from '../src/lib/refundsApi';
+import { flushEventNotices } from '../src/lib/eventNotifyApi';
 
 /**
  * The tickets somebody holds.
@@ -76,6 +77,22 @@ export default function MyTicketsScreen() {
       showToast(tx('Could not send that'), error || '', 'error');
       return;
     }
+
+    // Push the organiser's notice out now rather than leaving it queued.
+    //
+    // A trigger has already written the row into ticket_mail_queue, but
+    // nothing on this project runs on a timer: the queue is drained only when
+    // somebody saves an event, cancels one, or buys a ticket. A refund
+    // request touches none of those, so without this line the organiser's
+    // notice waits for an unrelated stranger to buy a ticket before it goes
+    // out. One did exactly that in testing and sat for thirty minutes.
+    //
+    // Not awaited and its failure is not shown, for the same reason the
+    // event-edit flush is not: the row is already recorded, so a flush that
+    // never lands makes the mail late, never lost. Telling someone their
+    // refund request failed because Resend was down would be worse.
+    void flushEventNotices(asking.eventId);
+
     setAsking(null);
     setReason('');
     showToast(
@@ -95,6 +112,10 @@ export default function MyTicketsScreen() {
       return;
     }
     showToast(t('registrationCancelled'), t('seatGivenBack'), 'success');
+    // Free events only reach here, and they queue no mail today — but a
+    // cancellation is a flush point like any other, and anything already
+    // waiting rides out with it. See send() above for why this is here.
+    void flushEventNotices(ticket.eventId);
     // The seat count and the ticket's own status both live on the server.
     void refresh();
   }
