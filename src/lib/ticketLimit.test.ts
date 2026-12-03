@@ -1,8 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   MAX_TICKETS_PER_EVENT, holdsASeat, heldForEvent, maxAddable, limitReason,
 } from './ticketLimit.ts';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const ticketStoreSrc = () => readFileSync(join(here, 'ticketStore.ts'), 'utf8');
 
 const t = (eventId: string, quantity: number, status?: string) =>
   ({ eventId, quantity, status });
@@ -103,4 +109,40 @@ test('few seats left is only said when the event is what stopped them', () => {
   // Two seats left and two allowance: both land on 2, and the person is not
   // owed a sentence about the event.
   assert.equal(limitReason(4, 2), null);
+});
+
+// ── Who the app thinks is going ───────────────────────────────────────────
+//
+// holdsASeat answers one question and two callers ask it: the quantity
+// picker, which is unit-tested above, and the ticket sync, which is not --
+// ticketStore reaches for AsyncStorage the moment it is imported, so node
+// cannot load it. Read as source instead, because the alternative is no
+// check at all on the half of the rule that users actually noticed.
+
+test('the ticket sync asks holdsASeat before marking someone as attending', () => {
+  const src = ticketStoreSrc();
+
+  // The bug: the sync looped every ticket and only ever added. A refund sets
+  // status to 'refunded' and keeps the row, so the row came back on the next
+  // sync and re-registered somebody who had just been given their money back.
+  assert.doesNotMatch(
+    src,
+    /for \(const t of tickets\) \{\s*if \(t\.eventId\) addAttending/,
+    'the sync still registers every ticket it finds, refunded ones included');
+
+  assert.match(src, /holdsASeat/,
+    'the sync does not ask whether a ticket still holds a seat');
+  assert.match(src, /removeAttending/,
+    'nothing in the sync can ever clear the attending flag');
+});
+
+test('the decision is made over the server list, not the merged one', () => {
+  const src = ticketStoreSrc();
+  // A ticket absent from the server is not evidence of anything -- a partial
+  // sync and a purchase on another device look identical. Only rows the
+  // server actually returned may un-register anybody.
+  assert.match(src, /for \(const t of remote\)/,
+    'the attending decision must be made over `remote`, not the merged list');
+  assert.match(src, /for \(const t of localOnly\) \{\s*if \(t\.eventId\) addAttending/,
+    'tickets the server has not seen yet must still be additive only');
 });
