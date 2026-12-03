@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors, ThemeColors } from '../src/lib/theme';
 import { getEvents, updateEvent, formatPrice } from '../src/lib/eventsStore';
-import { endsAtFromText, startsAtFromText } from '../src/lib/eventTime';
+import { endsAtFromText, startsAtFromText, parseDayText } from '../src/lib/eventTime';
 import { flushEventNotices } from '../src/lib/eventNotifyApi';
 import { KeyboardScreen } from '../src/components/KeyboardScreen';
 import { platformFeePerTicket, organizerPayoutPerTicket } from '../src/lib/ticketPricing';
@@ -49,6 +49,23 @@ export default function EditEventScreen() {
     const parsedPrice = isPaid ? parseFloat(priceText) : 0;
     if (isPaid && (isNaN(parsedPrice) || parsedPrice < 0)) {
       Alert.alert(tx('Invalid price'), tx('Please enter a valid ticket price.'));
+      return;
+    }
+
+    // The date is the only box on this screen whose text the app has to
+    // understand rather than merely store, and until now it failed in
+    // silence: an unreadable date was saved as text, the old instant was
+    // kept, and the screen showed the new date over the old timing. One
+    // event in the live database spent four days dated the 8th while
+    // registration was shut because the app still thought it began on the
+    // 7th. Refusing the save is the only honest answer -- writing a guessed
+    // instant is worse, and keeping a stale one without saying so is how
+    // this happened.
+    if (date.trim() && !parseDayText(date)) {
+      Alert.alert(
+        tx('That date could not be read'),
+        tx('Write it with the month, day and year, like Dec 8, 2026. Without the year the app would have to guess, and guessing wrong moves your event by a year.'),
+      );
       return;
     }
     const platformFee = isPaid ? platformFeePerTicket(parsedPrice) : 0;

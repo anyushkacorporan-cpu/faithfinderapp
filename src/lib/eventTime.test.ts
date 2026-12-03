@@ -13,7 +13,11 @@ import {
   startsAtFromText, registrationClosesAt, registrationClosed,
   tabForEvent, hasStarted,
 } from './eventTime.ts';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const here = dirname(fileURLToPath(import.meta.url));
 const local = (iso: string | null) => (iso === null ? null : new Date(iso).toString());
 
 test('it reads what create-event writes', () => {
@@ -65,6 +69,88 @@ test('an unparseable time still gives the right day', () => {
   const d = new Date(endsAtFromText('Nov 8, 2026', 'doors at sevenish')!);
   assert.equal(d.getDate(), 8);
   assert.equal(d.getHours(), 23);
+});
+
+// ── Parsed by hand, because engines disagree ──────────────────────────────
+//
+// These passed before this parser existed, and that was the problem: they
+// ran on V8, which reads almost anything, while the app runs on Hermes,
+// which does not. A green suite said the edit screen worked while the live
+// database held an event dated Dec 8 that still started on the 7th.
+
+test('nothing here builds a Date out of a sentence', () => {
+  // The whole bug in one line: new Date(`${day} ${clock}`). ECMAScript only
+  // promises ISO 8601; everything else is per-engine. If this regex ever
+  // matches again, the device and the tests have gone back to disagreeing.
+  const src = readFileSync(join(here, 'eventTime.ts'), 'utf8');
+  assert.doesNotMatch(src, /new Date\(`/,
+    'a Date is being built from an interpolated string again');
+  assert.doesNotMatch(src, /new Date\((?!\s*\w+\.y\b)[a-z]\w*\s*\)/,
+    'a Date is being built from a free-text variable again');
+});
+
+test('the exact event this was found on', () => {
+  // date 'Mon, Dec 8, 2026', starts_at on the 7th, registration shut on an
+  // event four days away. Dec 8 2026 is a Tuesday, so the weekday is wrong —
+  // she edited the 7 to an 8 and left the 'Mon'. The number wins.
+  const d = new Date(startsAtFromText('Mon, Dec 8, 2026', '8:00 AM – 11:00 AM')!);
+  assert.equal(d.getMonth(), 11);
+  assert.equal(d.getDate(), 8);
+  assert.equal(d.getHours(), 8);
+  assert.equal(d.getMinutes(), 0);
+});
+
+test('the formats a person might reasonably type', () => {
+  const day = (text: string) => {
+    const got = startsAtFromText(text, '9:00 AM');
+    return got ? new Date(got).getDate() : null;
+  };
+  assert.equal(day('Dec 8, 2026'), 8);
+  assert.equal(day('December 8th, 2026'), 8);
+  assert.equal(day('8 December 2026'), 8);
+  assert.equal(day('2026-12-08'), 8);
+  assert.equal(day('12/8/2026'), 8);
+});
+
+test('a date with no year is refused rather than guessed at', () => {
+  // In late December the guess is a coin flip between this year and next,
+  // and getting it wrong moves the event by twelve months.
+  assert.equal(startsAtFromText('Dec 8', '9:00 AM'), null);
+});
+
+test('a day that does not exist is refused', () => {
+  // The Date constructor would roll Feb 30 forward to March 2 without a word.
+  assert.equal(startsAtFromText('Feb 30, 2026', '9:00 AM'), null);
+  assert.equal(startsAtFromText('Nov 31, 2026', '9:00 AM'), null);
+});
+
+test('midnight and noon land where they should', () => {
+  const at = (clock: string) => new Date(startsAtFromText('Jan 15, 2026', clock)!).getHours();
+  assert.equal(at('12:00 AM'), 0);
+  assert.equal(at('12:30 PM'), 12);
+  assert.equal(at('11:59 PM'), 23);
+  assert.equal(at('14:30'), 14);
+});
+
+test('the edit screen refuses a date it cannot read', () => {
+  // The parser above makes the common formats work. This is the other half:
+  // when something still will not parse, the organiser has to be told. The
+  // old screen saved the text, kept the old instant and said nothing, which
+  // is how an event came to show one date and behave as another.
+  const src = readFileSync(join(here, '..', '..', 'app', 'edit-event.tsx'), 'utf8');
+  assert.match(src, /parseDayText/,
+    'the edit screen does not check the date before saving');
+  assert.match(src, /if \(date\.trim\(\) && !parseDayText\(date\)\)[\s\S]{0,600}?return;/,
+    'an unreadable date no longer blocks the save');
+});
+
+test('an impossible clock falls back to the day, it is not half-read', () => {
+  // '6:96 PM' is in the live database. Reading it as 6pm would be inventing
+  // a time nobody typed.
+  const d = new Date(endsAtFromText('Nov 17, 2026', '6:96 PM')!);
+  assert.equal(d.getDate(), 17);
+  assert.equal(d.getHours(), 23);
+  assert.equal(d.getMinutes(), 59);
 });
 
 test('an event is over only once its end has passed', () => {
