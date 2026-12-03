@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { load, save } from './persist';
 import { newId, newShortCode } from './ids';
 import * as api from './eventsApi';
-import { addAttending } from './eventActionsStore';
+import { addAttending, removeAttending } from './eventActionsStore';
+import { holdsASeat } from './ticketLimit';
 
 export type Ticket = {
   id: string;
@@ -115,11 +116,38 @@ export async function syncTicketsFromServer(): Promise<void> {
   // them Register — and, since the calendar button now asks the same flag,
   // refused to add it to their calendar too.
   //
-  // Additive on purpose. A ticket missing from this list is not evidence that
-  // someone is no longer going: a partial sync or a ticket bought on another
-  // device would both look like that, and unregistering somebody over it is
-  // the worse mistake.
-  for (const t of tickets) {
+  // A REFUNDED TICKET IS NOT A TICKET
+  //
+  // This loop used to run over every ticket and only ever add. A refund does
+  // not delete the row -- it sets status to 'refunded', which is the whole
+  // point, since the refund has to stay on the record -- so the row came back
+  // on the next sync and re-registered the person for an event they had just
+  // got their money back for. The event offered 'You're registered' with no
+  // way to undo it, and no amount of refunding ever cleared it.
+  //
+  // So the question is asked per event rather than per ticket, and answered
+  // by whether ANY ticket for it still holds a seat. Two orders where one was
+  // refunded still means they are going.
+  //
+  // Still additive where it has to be. The original reasoning holds and is
+  // worth restating: a ticket MISSING from the server's list is not evidence
+  // that someone is not going -- a partial sync or a purchase on another
+  // device both look exactly like that, and unregistering somebody over an
+  // absence is the worse mistake. That is why the decision is made over
+  // `remote` alone, and why `localOnly` can only ever add.
+  //
+  // What changed is that a row that IS present and says 'refunded' is not an
+  // absence. It is the server stating the opposite, and it can be acted on.
+  const seatByEvent = new Map<string, boolean>();
+  for (const t of remote) {
+    if (!t.eventId) continue;
+    seatByEvent.set(t.eventId, (seatByEvent.get(t.eventId) ?? false) || holdsASeat(t.status));
+  }
+  for (const [eventId, holdsOne] of seatByEvent) {
+    if (holdsOne) addAttending(eventId);
+    else removeAttending(eventId);
+  }
+  for (const t of localOnly) {
     if (t.eventId) addAttending(t.eventId);
   }
 }
