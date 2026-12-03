@@ -9,10 +9,14 @@ import QRCode from 'react-native-qrcode-svg';
 import { useThemeColors, ThemeColors } from '../src/lib/theme';
 import { useTranslation } from '../src/lib/i18n';
 import { useToast } from '../src/components/Toast';
+import { useConfirm } from '../src/components/Confirm';
+import { getEvents } from '../src/lib/eventsStore';
+import { hasEnded } from '../src/lib/eventTime';
 import { useTickets, syncTicketsFromServer, Ticket } from '../src/lib/ticketStore';
 import {
-  fetchMyRefundRequests, requestRefund, escalateRefund, RefundRequest,
+  fetchMyRefundRequests, requestRefund, escalateRefund, cancelRegistration, RefundRequest,
 } from '../src/lib/refundsApi';
+import { flushEventNotices } from '../src/lib/eventNotifyApi';
 
 /**
  * The tickets somebody holds.
@@ -43,6 +47,7 @@ export default function MyTicketsScreen() {
   const s = makeStyles(c);
   const { t, tx } = useTranslation();
   const { showToast } = useToast();
+  const { showConfirm } = useConfirm();
   const tickets = useTickets();
 
   const [requests, setRequests] = useState<RefundRequest[]>([]);
@@ -72,6 +77,22 @@ export default function MyTicketsScreen() {
       showToast(tx('Could not send that'), error || '', 'error');
       return;
     }
+
+    // Push the organiser's notice out now rather than leaving it queued.
+    //
+    // A trigger has already written the row into ticket_mail_queue, but
+    // nothing on this project runs on a timer: the queue is drained only when
+    // somebody saves an event, cancels one, or buys a ticket. A refund
+    // request touches none of those, so without this line the organiser's
+    // notice waits for an unrelated stranger to buy a ticket before it goes
+    // out. One did exactly that in testing and sat for thirty minutes.
+    //
+    // Not awaited and its failure is not shown, for the same reason the
+    // event-edit flush is not: the row is already recorded, so a flush that
+    // never lands makes the mail late, never lost. Telling someone their
+    // refund request failed because Resend was down would be worse.
+    void flushEventNotices(asking.eventId);
+
     setAsking(null);
     setReason('');
     showToast(
@@ -81,6 +102,21 @@ export default function MyTicketsScreen() {
         : tx('The organiser has 5 business days to respond.'),
       'success',
     );
+    void refresh();
+  }
+
+  async function giveUpSeat(ticket: Ticket) {
+    const { ok, error } = await cancelRegistration(ticket.id);
+    if (!ok) {
+      showToast(tx('Could not cancel it'), error || '', 'error');
+      return;
+    }
+    showToast(t('registrationCancelled'), t('seatGivenBack'), 'success');
+    // Free events only reach here, and they queue no mail today — but a
+    // cancellation is a flush point like any other, and anything already
+    // waiting rides out with it. See send() above for why this is here.
+    void flushEventNotices(ticket.eventId);
+    // The seat count and the ticket's own status both live on the server.
     void refresh();
   }
 
@@ -120,6 +156,16 @@ export default function MyTicketsScreen() {
           const request = requestFor(ticket.id);
           const refunded = ticket.status === 'refunded';
           const paid = ticket.totalPaid > 0;
+          // Whether the event is over. Read from the event rather than from
+          // the ticket, because a ticket keeps the date it was bought with
+          // and an organiser may have moved the event since.
+          //
+          // The server refuses a cancellation after the end either way. This
+          // is so the button is simply absent rather than present and then
+          // failing, which reads as the app being broken instead of the
+          // request being meaningless.
+          const liveEvent = getEvents().find(e => e.id === ticket.eventId);
+          const over = !!liveEvent && hasEnded(liveEvent);
           const policy = ticket.refundPolicy || 'standard';
           // Declined, or five business days gone with no answer.
           const canEscalate = !!request && !request.escalatedAt &&
@@ -226,6 +272,31 @@ export default function MyTicketsScreen() {
               {paid && !refunded && !request && (
                 <TouchableOpacity style={s.askBtn} onPress={() => { setAsking(ticket); setReason(''); }}>
                   <Text style={s.askTxt}>{t('requestRefund')}</Text>
+                </TouchableOpacity>
+              )}
+
+              {/* A free seat had no way out at all: the refund flow is built
+                  around a payment, so somebody who could no longer come kept
+                  the seat and the event stayed full with a person in it who
+                  was not coming. Nothing is owed, so nobody is asked — it
+                  just goes back on sale. */}
+              {!paid && !refunded && !over && (
+                <TouchableOpacity
+                  style={s.askBtn}
+                  onPress={() => showConfirm({
+                    title: t('cancelRegistration'),
+                    message: t('cancelRegistrationMsg'),
+                    buttons: [
+                      { text: t('cancel'), style: 'cancel' },
+                      {
+                        text: t('cancelRegistration'),
+                        style: 'destructive',
+                        onPress: () => { void giveUpSeat(ticket); },
+                      },
+                    ],
+                  })}
+                >
+                  <Text style={s.askTxt}>{t('cancelRegistration')}</Text>
                 </TouchableOpacity>
               )}
 

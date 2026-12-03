@@ -82,6 +82,63 @@ async function stripe(path: string, method: 'GET' | 'POST', form?: Record<string
  * crypto.getRandomValues rather than Math.random: this one authorises entry.
  * The modulo is unbiased because 256 divides evenly by 32.
  */
+/**
+ * What a ticket buyer sees on their bank statement.
+ *
+ * Inlined rather than imported, and that is a deployment decision, not a
+ * design one. This function is deployed by pasting it into a browser
+ * editor by hand, and a second file has to be created there before the
+ * first one will even bundle. That went wrong twice and left payments
+ * down both times. One file cannot half-arrive.
+ *
+ * supabase/functions/_shared/statementDescriptor.ts is the same code with
+ * the tests against it, and a test asserts this copy has not drifted from
+ * it. Change that file, then copy it here.
+ *
+ * Why the rules are the way they are is explained there and not repeated.
+ */
+/** Room left for this once the platform's own prefix and "* " are counted. */
+const DESCRIPTOR_MAX = 10;
+
+/**
+ * Turn an event's name into something a bank statement can carry.
+ *
+ * Returns '' when nothing usable survives, which the caller must treat as
+ * "send no suffix at all" rather than "send an empty one".
+ */
+function statementSuffix(eventTitle: string | null | undefined): string {
+  const cleaned = String(eventTitle ?? '')
+    .normalize('NFKD')
+    // Accents off rather than dropped whole, so MISION keeps its letters.
+    // Written as escapes, not as the characters themselves: those two are
+    // invisible combining marks, and this file is deployed by copying it
+    // through a browser editor, which is exactly where an invisible
+    // character gets normalised away or mangled.
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    // Everything Stripe forbids, and everything else that is not plain text.
+    // A hyphen or an ampersand is not on Stripe's banned list, but card
+    // networks mangle punctuation differently and a space always survives.
+    .replace(/[^A-Z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned) return '';
+
+  // Cut at a word boundary where one is close to the limit, so "WOMENS
+  // CONFERENCE" reads as "WOMENS" rather than "WOMENS CON".
+  let out = cleaned.slice(0, DESCRIPTOR_MAX).trim();
+  if (cleaned.length > DESCRIPTOR_MAX) {
+    const lastSpace = out.lastIndexOf(' ');
+    if (lastSpace >= 4) out = out.slice(0, lastSpace);
+  }
+  out = out.trim();
+
+  // At least one letter, or Stripe refuses the payment. A name that is all
+  // digits leaves nothing worth sending.
+  return /[A-Z]/.test(out) ? out : '';
+}
+
 function newTicketCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = crypto.getRandomValues(new Uint8Array(8));
@@ -157,9 +214,17 @@ async function refundTicket(
   if (ticket.status !== 'paid') return { ok: false, error: 'That ticket was never paid.' };
 
   const eventId = String(ticket.event_id ?? '');
+  // Everything needed to find this refund again from the Stripe side without
+  // a database to hand. event_id and event_name were here; the ticket is
+  // what somebody actually quotes when they write in, and it was missing.
+  // ticket_id and order_id are the same value — the ticket's own id is the
+  // order number shown on the ticket and in every email — and both names are
+  // sent because a person searching Stripe will try whichever one they read.
   const meta = {
     'metadata[event_id]': eventId,
     'metadata[event_name]': eventName.slice(0, 500),
+    'metadata[ticket_id]': String(ticket.id ?? ''),
+    'metadata[order_id]': String(ticket.id ?? ''),
   };
 
   const ticketPrice = +(Number(ticket.price_per_ticket ?? 0) * Number(ticket.quantity ?? 1)).toFixed(2);
@@ -427,6 +492,8 @@ Deno.serve(async (req) => {
       // subtraction is what guarantees it.
       const applicationFee = Math.round(total * 100) - Math.round(subtotal * 100);
 
+      const descriptor = statementSuffix(event.title as string | null);
+
       const intent = await stripe('payment_intents', 'POST', {
         // Stripe counts in the smallest unit, so dollars must become cents
         // exactly once. Rounding here rather than earlier keeps the float
@@ -455,6 +522,15 @@ Deno.serve(async (req) => {
         'metadata[event_id]': event.id,
         'metadata[event_name]': String(event.title ?? '').slice(0, 500),
         'metadata[organizer_id]': String(event.organizer_id ?? ''),
+        // What the buyer's bank statement says. Without it the line reads as
+        // the platform account's name and nothing else, and a charge nobody
+        // recognises is the most common reason a card payment is disputed.
+        //
+        // Spread, not assigned: an empty suffix is not the same as no
+        // suffix, and Stripe refuses the payment outright for a suffix with
+        // no letter in it. statementSuffix returns '' when nothing usable
+        // survives, and then the key is simply not sent.
+        ...(descriptor ? { statement_descriptor_suffix: descriptor } : {}),
       });
 
       await admin.from('tickets')
@@ -559,6 +635,94 @@ Deno.serve(async (req) => {
     }
 
     return json({ ok: true, respondBy, policyRequires });
+  }
+
+  // ── Giving up a free seat ────────────────────────────────────────────────
+  //
+  // A free registration had no way out. The refund flow is built around a
+  // payment, and a free ticket has none, so somebody who could no longer
+  // come simply kept the seat and the event stayed full with a person in it
+  // who was not coming. There is no organiser to ask here: nobody is owed
+  // anything, so there is nothing to decide.
+  if (action === 'registration_cancel') {
+    const ticketId = String(body.ticketId ?? '');
+    if (!ticketId) return json({ error: 'Missing ticket.' }, 400);
+
+    const { data: ticket } = await admin
+      .from('tickets')
+      .select('id, buyer_id, event_id, status, quantity, total_paid, payment_intent_id, ticket_codes')
+      .eq('id', ticketId)
+      .single();
+
+    if (!ticket) return json({ error: 'That ticket no longer exists.' }, 404);
+    if (ticket.buyer_id !== user.id) return json({ error: 'That is not your ticket.' }, 403);
+    // Already given up. Said as success, so a second tap is harmless.
+    if (ticket.status === 'refunded') return json({ ok: true, released: 0 });
+    if (ticket.status !== 'paid') return json({ error: 'That registration cannot be cancelled.' }, 409);
+
+    // Free only. A ticket with money on it goes through the refund request,
+    // because somebody has to send the money back and an organiser has to
+    // be told. Routing it here would release the seat and keep the cash.
+    if (ticket.payment_intent_id || Number(ticket.total_paid ?? 0) > 0) {
+      return json({ error: 'Ask for a refund on a paid ticket instead.' }, 409);
+    }
+
+    // Not after the event. Cancelling a registration for something that
+    // already happened is not a cancellation, it is an edit to the past: the
+    // ticket is marked 'refunded', so an organiser looking back at who came
+    // to their November event finds one fewer person than was there. Nothing
+    // is at stake financially — the seat is free and the event is over — and
+    // that is exactly why it slipped through. The record is the thing being
+    // protected.
+    //
+    // ends_at is used where it exists and nothing else is substituted for
+    // it. An event with no recorded end is not treated as ended, the same way
+    // the create action refuses to treat a missing instant as a closed
+    // registration: refusing a real cancellation because a column was never
+    // filled is worse than allowing a pointless one.
+    const { data: evRow } = await admin
+      .from('events')
+      .select('ends_at')
+      .eq('id', ticket.event_id)
+      .maybeSingle();
+    if (evRow?.ends_at) {
+      const ended = Date.parse(String(evRow.ends_at));
+      if (!Number.isNaN(ended) && ended < Date.now()) {
+        return json({ error: 'That event has already happened.' }, 409);
+      }
+    }
+
+    // Not after the door. A code that has been admitted has been used, and
+    // handing the seat back then would let somebody attend and free it for
+    // a second person.
+    const codes = (ticket.ticket_codes ?? []) as string[];
+    if (codes.length) {
+      const { count } = await admin
+        .from('ticket_checkins')
+        .select('code', { count: 'exact', head: true })
+        .in('code', codes);
+      if ((count ?? 0) > 0) {
+        return json({ error: 'You have already been checked in to this event.' }, 409);
+      }
+    }
+
+    // 'refunded' is the status a given-up seat already uses everywhere else:
+    // it is what stops the code at the door (check_in_ticket), what returns
+    // the buyer's allowance (46_tickets_per_user.sql), and what cancelling a
+    // whole free event marks its tickets as. A new status would have to be
+    // taught to all three.
+    await admin.from('tickets').update({
+      status: 'refunded',
+      refunded_amount: 0,
+      refunded_at: new Date().toISOString(),
+    }).eq('id', ticket.id);
+
+    await admin.rpc('release_seats', {
+      p_event_id: ticket.event_id,
+      p_quantity: Number(ticket.quantity ?? 1),
+    });
+
+    return json({ ok: true, released: Number(ticket.quantity ?? 1) });
   }
 
   // ── The organiser answers ────────────────────────────────────────────────

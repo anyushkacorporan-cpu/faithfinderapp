@@ -58,6 +58,10 @@ export default function EventDetailScreen() {
   // action for exactly the people entitled to it.
   const { attending: attendingEventIds } = useEventActions();
   const closedForRegistration = !!fullEvent && registrationClosed(fullEvent);
+  // Read from the store, not from a route parameter: the parameter is
+  // whatever the screen that pushed this one believed at the time, and a
+  // cancellation is exactly the kind of news it would not have.
+  const isCancelled = fullEvent?.lifecycle === 'cancelled';
   const attending = attendingEventIds.includes(params.id || '');
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showShareComposer, setShowShareComposer] = useState(false);
@@ -282,7 +286,7 @@ export default function EventDetailScreen() {
         {/* Banner */}
         {fullEvent?.bannerImage ? (
           <TouchableOpacity activeOpacity={0.95} onPress={() => setShowFullPhoto(true)} style={s.banner}>
-          <ImageBackground source={{uri: fullEvent.bannerImage}} style={{flex:1}} resizeMode="contain">
+          <ImageBackground source={{uri: fullEvent.bannerImage}} style={{flex:1}} resizeMode="cover">
             <View style={s.bannerTop}>
               <TouchableOpacity style={s.backBtn} onPress={() => router.back()}>
                 <Ionicons name="arrow-back" size={20} color={c.onPrimary} />
@@ -502,24 +506,36 @@ export default function EventDetailScreen() {
               letting someone fill in a card and then refusing them is a worse
               way to learn the room is full. Someone already holding a ticket
               still sees their own registered state. */}
-          {!!remaining && remaining <= 10 && !attending && (
+          {/* An old link, a share, a notification tapped late. The event is
+              gone from every list but the link still resolves, so it says so
+              here rather than looking like an event anyone can still join. */}
+          {isCancelled && (
+            <View style={s.cancelledNote}>
+              <Ionicons name="close-circle" size={16} color={c.red} />
+              <Text style={s.cancelledNoteTxt}>{t('eventCancelledNote')}</Text>
+            </View>
+          )}
+          {!isCancelled && !!remaining && remaining <= 10 && !attending && (
             <Text style={s.seatsLeft}>
               {remaining === 1 ? tx('1 seat left') : `${remaining} ${tx('seats left')}`}
             </Text>
           )}
           <TouchableOpacity
-            style={[s.ticketBtn, attending && s.ticketBtnActive, soldOut && !attending && s.ticketBtnDisabled]}
+            style={[s.ticketBtn, attending && s.ticketBtnActive, (soldOut || isCancelled) && !attending && s.ticketBtnDisabled]}
             onPress={handleGetTicket}
-            disabled={(soldOut || closedForRegistration) && !attending}
+            disabled={isCancelled || ((soldOut || closedForRegistration) && !attending)}
             activeOpacity={0.88}
           >
             <Ionicons
-              name={attending ? 'checkmark-circle' : soldOut ? 'close-circle-outline' : 'ticket-outline'}
+              name={isCancelled ? 'close-circle-outline'
+                : attending ? 'checkmark-circle'
+                : soldOut ? 'close-circle-outline' : 'ticket-outline'}
               size={22}
               color={c.onPrimary}
             />
             <Text style={s.ticketBtnTxt}>
-              {attending ? t('youreRegistered')
+              {isCancelled ? t('eventCancelled')
+                : attending ? t('youreRegistered')
                 : closedForRegistration ? t('registrationClosedShort')
                 : soldOut ? t('soldOut') : t('register')}
             </Text>
@@ -919,7 +935,10 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root:{flex:1,backgroundColor:c.card},
   // See the note on cardBanner in events.tsx: the whole flyer, with the
   // background filling whatever contain leaves over.
-  banner:{aspectRatio:16/9,justifyContent:'flex-start',padding:16,backgroundColor:c.cardAlt},
+  // Same as the cards: the background existed only to be seen through the
+  // gaps "contain" left. The gradient shown when an event has no photo
+  // paints over this anyway, so nothing about that case changes.
+  banner:{aspectRatio:16/9,justifyContent:'flex-start',padding:16},
   venueMapWrap:{marginHorizontal:16,marginBottom:16,borderRadius:14,overflow:'hidden',
     borderWidth:1,borderColor:c.border,backgroundColor:c.cardAlt},
   venueMapImg:{width:'100%',height:220},
@@ -977,6 +996,8 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   ticketBtnActive:{backgroundColor:c.green},
   ticketBtnDisabled:{opacity:0.45},
   seatsLeft:{fontSize:13,fontWeight:'700',color:c.red,textAlign:'center',marginBottom:8},
+  cancelledNote:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,marginBottom:10},
+  cancelledNoteTxt:{fontSize:14,fontWeight:'700',color:c.red},
   ticketBtnTxt:{color:c.onPrimary,fontSize:16,fontWeight:'700'},
   modalOverlay:{position:'absolute',top:0,left:0,right:0,bottom:0,justifyContent:'flex-end'},
   modalBg:{position:'absolute',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.5)'},

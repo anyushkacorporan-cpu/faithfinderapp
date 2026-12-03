@@ -378,9 +378,6 @@ const translations: Record<string, Record<Lang, string>> = {
   lastName: { English: 'Last Name', Español: 'Apellido' },
   bio: { English: 'Bio', Español: 'Biografía' },
   cityState: { English: 'City & State', Español: 'Ciudad y Estado' },
-  favoriteVerse: { English: 'Favorite Bible Verse', Español: 'Versículo Favorito' },
-  verse: { English: 'Verse', Español: 'Versículo' },
-  reference: { English: 'Reference', Español: 'Referencia' },
   saveChanges: { English: 'Save Changes', Español: 'Guardar Cambios' },
   createEventTitle: { English: 'Create Event', Español: 'Crear Evento' },
   draft: { English: 'Draft', Español: 'Borrador' },
@@ -426,6 +423,30 @@ const translations: Record<string, Record<Lang, string>> = {
 
   // Connections screen
   connections: { English: 'Connections', Español: 'Conexiones' },
+  // The post-visibility toggle in the composer. Its other state reuses
+  // `connections` above.
+  visibilityPublic: { English: 'Public', Español: 'Público' },
+  // The line under the composer. Both name a feed tab, so each carries that
+  // tab's own Spanish: Discover is Descubrir and For You is Para Ti.
+  visibleInDiscover: { English: 'Visible to everyone in Discover', Español: 'Visible para todos en Descubrir' },
+  visibleToConnectionsOnly: { English: 'Visible only to your connections in For You', Español: 'Visible solo para tus conexiones en Para Ti' },
+  // Before an event organiser's name on a shared event card.
+  byWord: { English: 'by', Español: 'por' },
+  // The photo gallery on a profile. "See More" is followed by a count in
+  // brackets, which needs no translating.
+  seeMore: { English: 'See More', Español: 'Ver más' },
+  showLess: { English: 'Show Less', Español: 'Ver menos' },
+  // Stands in for a church account that has not been named yet.
+  yourChurch: { English: 'Your Church', Español: 'Tu Iglesia' },
+  // The share sheet. {name} is replaced with the profile's name at runtime.
+  shareProfileMessage: { English: 'Check out {name} on FourCircle!', Español: '¡Mira a {name} en FourCircle!' },
+  // Lower case, for the profile line "7 connections". The capitalised
+  // `connections` above labels a screen and is kept for it.
+  connectionsLower: { English: 'connections', Español: 'conexiones' },
+  connectionLower: { English: 'connection', Español: 'conexión' },
+  // Capitalised singular, for the count on someone's profile. `connections`
+  // above is the capitalised plural and keeps labelling the screen.
+  connection: { English: 'Connection', Español: 'Conexión' },
   noConnectionsYet: { English: 'No connections yet', Español: 'Aún no tienes conexiones' },
   discoverBelievers: { English: 'Discover believers and churches in the Community tab', Español: 'Descubre creyentes e iglesias en la pestaña de Comunidad' },
   goToCommunity: { English: 'Go to Community', Español: 'Ir a Comunidad' },
@@ -973,6 +994,40 @@ const translations: Record<string, Record<Lang, string>> = {
   googleReviews: { English: 'Google reviews', Español: 'reseñas de Google' },
   discoverBanner: { English: 'Believers from all 50 states · Join the conversation', Español: 'Creyentes de los 50 estados · Únete a la conversación' },
   capacity: { English: 'Capacity', Español: 'Capacidad' },
+  // Shown where a cancelled event is opened from an old link or a share.
+  eventCancelled: { English: 'Cancelled', Español: 'Cancelado' },
+  // Giving up a free seat. Not a refund: nothing was paid.
+  cancelRegistration: { English: 'Cancel my registration', Español: 'Cancelar mi inscripción' },
+  cancelRegistrationMsg: {
+    English: 'Your spot goes back so someone else can take it. This cannot be undone.',
+    Español: 'Tu lugar vuelve a estar disponible para otra persona. Esto no se puede deshacer.' },
+  registrationCancelled: { English: 'Registration cancelled', Español: 'Inscripción cancelada' },
+  seatGivenBack: {
+    English: 'Your spot is free again.',
+    Español: 'Tu lugar está libre de nuevo.' },
+  // Shown when the server refuses a delete, which it does for anyone who is
+  // not the organiser.
+  couldNotDelete: { English: 'Could not delete it', Español: 'No se pudo eliminar' },
+  onlyCreatorDeletes: {
+    English: 'Only the account that created this event can delete it.',
+    Español: 'Solo la cuenta que creó este evento puede eliminarlo.' },
+  eventCancelledNote: {
+    English: 'This event has been cancelled.',
+    Español: 'Este evento ha sido cancelado.' },
+  // ── Six tickets per person, per event (46_tickets_per_user.sql) ──
+  // {max}, {n} and {held} are replaced with numbers at runtime.
+  ticketLimitReached: {
+    English: 'You can buy up to {max} tickets for this event.',
+    Español: 'Puedes comprar hasta {max} entradas para este evento.' },
+  ticketsYouHold: {
+    English: 'You already have {held} of {max} tickets for this event.',
+    Español: 'Ya tienes {held} de {max} entradas para este evento.' },
+  oneTicketLeft: {
+    English: 'Only 1 ticket left',
+    Español: 'Solo queda 1 entrada' },
+  ticketsLeft: {
+    English: 'Only {n} tickets left',
+    Español: 'Solo quedan {n} entradas' },
   churchNotListedAddIt: { English: 'My church isn\u2019t listed — Add it', Español: 'Mi iglesia no aparece — Añadirla' },
   churchAlreadyListed: { English: 'Your church is already listed on FourCircle. Claim it as the official account.', Español: 'Tu iglesia ya aparece en FourCircle. Reclámala como la cuenta oficial.' },
   photoRemovedFromGallery: { English: 'This photo will be removed from your Faith Gallery.', Español: 'Esta foto se quitará de tu Galería de Fe.' },

@@ -10,6 +10,7 @@ import { useTranslation } from '../src/lib/i18n';
 import { useToast } from '../src/components/Toast';
 import { useConfirm } from '../src/components/Confirm';
 import { useUserEvents } from '../src/lib/eventsStore';
+import { flushEventNotices } from '../src/lib/eventNotifyApi';
 import {
   fetchOrganizerRefundRequests, decideRefund, OrganizerRefundRequest,
 } from '../src/lib/refundsApi';
@@ -86,6 +87,14 @@ export default function RefundRequestsScreen() {
       return;
     }
     showToast(tx('Refunded'), tx('The buyer has been refunded.'), 'success');
+
+    // Approving refunds the ticket, which marks it 'refunded', which queues
+    // the buyer's refund email. Nothing on this project runs on a timer, so
+    // that email would otherwise wait for the next sale before going out —
+    // the one piece of post rawest to leave late, because it is the proof
+    // somebody's money is on its way back. Not awaited: see my-tickets.
+    void flushEventNotices(request.eventId);
+
     void refresh();
   }
 
@@ -102,6 +111,9 @@ export default function RefundRequestsScreen() {
       showToast(tx('Could not decline that'), error || '', 'error');
       return;
     }
+    // Before setDeclining(null) takes the event id away with it.
+    void flushEventNotices(declining.eventId);
+
     setDeclining(null);
     setReason('');
     showToast(tx('Declined'), tx('The attendee has been told, with your reason.'), 'info');
