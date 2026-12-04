@@ -116,6 +116,31 @@ export default function EventsScreen() {
   , [userEvents, hiddenEvents]);
 
   /**
+   * The events one tab is about, before the search box and the filter chips.
+   *
+   * This exists because the counts and the list had drifted apart again, in
+   * a second way. Both were built from `allEvents`, as the comment above
+   * promised, but the list then dropped finished events further down and the
+   * counts never heard about it: "Attending (1)" sat over "0 found — No
+   * events yet" for an event that had already happened.
+   *
+   * Hiding finished events is right for the List tab, which is a place
+   * people browse to find something to go to. It is wrong for Attending and
+   * Saved, which are the person's own shelf: a ticket somebody holds does
+   * not stop being theirs the day after the event, and an empty tab is a
+   * worse answer than a past one.
+   *
+   * So the rule lives here, once, and the count is the length of exactly
+   * what the list will show.
+   */
+  const eventsForTab = (tab: string) => {
+    const base = tab === 'List' ? allEvents.filter((e: any) => !hasEnded(e)) : allEvents;
+    if (tab === 'Saved') return base.filter((e: any) => saved.includes(e.id));
+    if (tab === 'Attending') return base.filter((e: any) => attending.includes(e.id));
+    return base;
+  };
+
+  /**
    * The tab counts, taken from the events rather than from the saved ids.
    *
    * `saved` and `attending` are ids written when somebody tapped the heart.
@@ -132,11 +157,11 @@ export default function EventsScreen() {
    * not stop existing because they typed something.
    */
   const savedCount = useMemo(
-    () => allEvents.filter((e: any) => saved.includes(e.id)).length,
+    () => eventsForTab('Saved').length,
     [allEvents, saved],
   );
   const attendingCount = useMemo(
-    () => allEvents.filter((e: any) => attending.includes(e.id)).length,
+    () => eventsForTab('Attending').length,
     [allEvents, attending],
   );
 
@@ -161,7 +186,7 @@ export default function EventsScreen() {
   }, [allEvents, nearbyPlace, activeTab, appSettings.location.nearbyEvents, appSettings.location.locationEnabled]);
 
   const filtered = useMemo(() => {
-    let result = allEvents;
+    let result = eventsForTab(activeTab);
 
     // Search
     if (search.trim()) {
@@ -190,13 +215,6 @@ export default function EventsScreen() {
         e.location?.toLowerCase().includes(filterCity.toLowerCase())
       );
     }
-
-    // Events that are over do not belong in a list people browse to find
-    // something to go to. Nothing ever set status to 'past', so this list has
-    // been carrying finished events indefinitely — a date in November was
-    // still on offer in January. An event with no recorded end is left alone
-    // rather than guessed at.
-    result = result.filter((e: any) => !hasEnded(e));
 
     // Filters
     if (activeFilters.length > 0) {
@@ -241,10 +259,6 @@ export default function EventsScreen() {
         });
       });
     }
-
-    // Tab filter
-    if (activeTab === 'Saved') result = result.filter((e: any) => saved.includes(e.id));
-    if (activeTab === 'Attending') result = result.filter((e: any) => attending.includes(e.id));
 
     return result;
   }, [allEvents, search, activeFilters, activeTab, saved, attending]);
@@ -410,7 +424,7 @@ export default function EventsScreen() {
             <View style={{width:24,height:24,borderRadius:8,backgroundColor:'rgba(201,169,110,0.18)',alignItems:'center',justifyContent:'center'}}>
               <Ionicons name="calendar" size={14} color={c.gold} />
             </View>
-            <Text style={{fontSize:16,fontWeight:'700',color:c.text}}>{t('allEvents')}</Text>
+            <Text style={{fontSize:16,fontWeight:'700',color:c.text}}>{activeTab === 'Attending' ? t('attending') : t('allEvents')}</Text>
           </View>
           <Text style={{fontSize:12,color:c.textMuted,fontWeight:'600'}}>{filtered.length} {t('found')}</Text>
         </View>

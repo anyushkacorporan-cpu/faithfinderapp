@@ -11,6 +11,7 @@ import { useToast } from '../src/components/Toast';
 import { useConfirm } from '../src/components/Confirm';
 import { useUserEvents } from '../src/lib/eventsStore';
 import { flushEventNotices } from '../src/lib/eventNotifyApi';
+import { KeyboardScreen, KEYBOARD_SCROLL_PROPS } from '../src/components/KeyboardScreen';
 import {
   fetchOrganizerRefundRequests, decideRefund, OrganizerRefundRequest,
 } from '../src/lib/refundsApi';
@@ -207,7 +208,7 @@ export default function RefundRequestsScreen() {
         <View style={{ width: 36 }} />
       </View>
 
-      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} {...KEYBOARD_SCROLL_PROPS}>
         {loading && requests.length === 0 ? (
           <ActivityIndicator style={{ marginTop: 48 }} color={c.gold} />
         ) : requests.length === 0 ? (
@@ -238,7 +239,11 @@ export default function RefundRequestsScreen() {
 
       {/* Declining, which needs a reason the attendee will read. */}
       <Modal visible={!!declining} transparent animationType="fade" onRequestClose={() => setDeclining(null)}>
-        <View style={s.overlay}>
+        {/* The sheet lifts with the keyboard and a tap off the field puts
+            it away. Without this the reason box was the last thing you could
+            reach: the keyboard covered Send request, the sheet could not be
+            scrolled, and there was no way back out. */}
+        <KeyboardScreen style={s.overlay}>
           <View style={s.sheet}>
             <Text style={s.sheetTitle}>{t('declineRefund')}</Text>
             <Text style={s.sheetBody}>{t('declineReasonShown')}</Text>
@@ -261,7 +266,7 @@ export default function RefundRequestsScreen() {
               <Text style={s.cancelTxt}>{t('cancel')}</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardScreen>
       </Modal>
     </SafeAreaView>
   );

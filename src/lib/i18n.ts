@@ -819,8 +819,17 @@ const translations: Record<string, Record<Lang, string>> = {
   tk04: { English: 'Could not escalate', Español: 'No se pudo escalar' },
   tk05: { English: 'Sent to FourCircle', Español: 'Enviado a FourCircle' },
   tk06: { English: 'We will look at this and decide.', Español: 'Lo revisaremos y decidiremos.' },
-  tk07: { English: 'Why are you asking? (optional)', Español: '¿Por qué lo solicitas? (opcional)' },
+  tk07: { English: 'Reason for refund (optional)', Español: 'Motivo del reembolso (opcional)' },
   tk08: { English: 'Sending\u2026', Español: 'Enviando\u2026' },
+  // edit-event, when the typed date will not parse. The example stays in
+  // English because the parser reads English month names -- showing a
+  // Spanish organiser 'Dic 8' would be telling them to type something the
+  // app then refuses.
+  tk09: { English: 'That date could not be read', Español: 'No se pudo leer esa fecha' },
+  tk10: {
+    English: 'Write it with the month, day and year, like Dec 8, 2026. Without the year the app would have to guess, and guessing wrong moves your event by a year.',
+    Español: 'Escríbela con el mes, el día y el año, como Dec 8, 2026. Sin el año la app tendría que adivinar, y adivinar mal mueve tu evento un año entero.',
+  },
   noTicketsTitle: { English: 'No tickets yet', Español: 'Aún no tienes boletos' },
   noTicketsBody: {
     English: 'Tickets you buy will appear here, with the codes to show at the door.',
