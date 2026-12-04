@@ -17,6 +17,7 @@ import {
   fetchMyRefundRequests, requestRefund, escalateRefund, cancelRegistration, RefundRequest,
 } from '../src/lib/refundsApi';
 import { flushEventNotices } from '../src/lib/eventNotifyApi';
+import { KeyboardScreen, KEYBOARD_SCROLL_PROPS } from '../src/components/KeyboardScreen';
 
 /**
  * The tickets somebody holds.
@@ -140,7 +141,7 @@ export default function MyTicketsScreen() {
         <View style={{ width: 36 }} />
       </View>
 
-      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} {...KEYBOARD_SCROLL_PROPS}>
         {loading && tickets.length === 0 ? (
           <ActivityIndicator style={{ marginTop: 48 }} color={c.gold} />
         ) : tickets.length === 0 ? (
@@ -183,7 +184,24 @@ export default function MyTicketsScreen() {
 
               <View style={s.metaRow}>
                 <Ionicons name="calendar-outline" size={14} color={c.textMuted} />
-                <Text style={s.meta} numberOfLines={1}>{ticket.eventDate}</Text>
+                {/*
+                  The event's date as it is NOW, not as it was when the ticket
+                  was bought.
+
+                  ticket.eventDate is a copy taken at checkout and never
+                  touched again, so an organiser who moves their event leaves
+                  every existing ticket holder looking at the old day. This
+                  screen showed Dec 8 while My Events, the event page and the
+                  confirmation email all said Dec 7 -- and the ticket is the
+                  one somebody reads on their way out of the door.
+
+                  Every other screen already reads the live event and falls
+                  back to its copy; this was the only one that did not. The
+                  copy is still the fallback, for a ticket whose event has
+                  not synced to this device or has since been deleted:
+                  something is better than a blank line.
+                */}
+                <Text style={s.meta} numberOfLines={1}>{liveEvent?.date || ticket.eventDate}</Text>
               </View>
               {!!ticket.eventLocation && (
                 <View style={s.metaRow}>
@@ -319,13 +337,17 @@ export default function MyTicketsScreen() {
 
       {/* Asking */}
       <Modal visible={!!asking} transparent animationType="fade" onRequestClose={() => setAsking(null)}>
-        <View style={s.overlay}>
+        {/* The sheet lifts with the keyboard and a tap off the field puts
+            it away. Without this the reason box was the last thing you could
+            reach: the keyboard covered Send request, the sheet could not be
+            scrolled, and there was no way back out. */}
+        <KeyboardScreen style={s.overlay}>
           <View style={s.sheet}>
             <Text style={s.sheetTitle}>{t('requestRefund')}</Text>
             <Text style={s.sheetBody} numberOfLines={2}>{asking?.eventTitle}</Text>
             <TextInput
               style={s.input}
-              placeholder={tx('Why are you asking? (optional)')}
+              placeholder={tx('Reason for refund (optional)')}
               placeholderTextColor={c.placeholder}
               value={reason}
               onChangeText={setReason}
@@ -343,7 +365,7 @@ export default function MyTicketsScreen() {
               <Text style={s.cancelTxt}>{t('cancel')}</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardScreen>
       </Modal>
     </SafeAreaView>
   );

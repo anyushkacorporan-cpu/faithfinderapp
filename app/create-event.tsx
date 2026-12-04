@@ -816,29 +816,6 @@ export default function CreateEventScreen() {
                 </LField>
               )}
 
-              {isPaid && (
-                <View style={s.agreeWrap}>
-                  <TouchableOpacity
-                    style={s.agreeRow}
-                    activeOpacity={0.7}
-                    onPress={() => { setAgreedTerms(a => !a); setErrors(e => ({...e, agreedTerms: ''})); }}
-                  >
-                    <Ionicons
-                      name={agreedTerms ? 'checkbox' : 'square-outline'}
-                      size={21}
-                      color={agreedTerms ? c.gold : (errors.agreedTerms ? c.red : c.placeholder)}
-                    />
-                    <Text style={s.agreeTxt}>{t('agreeTicketingTerms')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => router.push('/ticketing-terms')}>
-                    <Text style={s.agreeLink}>{t('seeFullTerms')}</Text>
-                  </TouchableOpacity>
-                  {!!errors.agreedTerms && (
-                    <Text style={s.agreeErr}>{t('mustAgreeTerms')}</Text>
-                  )}
-                </View>
-              )}
-
               {/* An earlier cutoff, when the organiser wants one — a door
                   time, catering numbers, badges to print. Left off, a paid
                   event closes at its start and a free one at its end. */}
@@ -922,6 +899,34 @@ export default function CreateEventScreen() {
                 bannerImage={bannerImage}
                 gradient={gradient}
               />
+
+              {/* The last thing on the step, immediately above Publish.
+                  It sat between the refund policy and "Close registration
+                  early" before, where "See full terms" ran into the row
+                  under it. Agreeing is the final act of the step, and this
+                  is where the eye already is when the button is reached. */}
+              {isPaid && (
+                <View style={s.agreeWrap}>
+                  <TouchableOpacity
+                    style={s.agreeRow}
+                    activeOpacity={0.7}
+                    onPress={() => { setAgreedTerms(a => !a); setErrors(e => ({...e, agreedTerms: ''})); }}
+                  >
+                    <Ionicons
+                      name={agreedTerms ? 'checkbox' : 'square-outline'}
+                      size={21}
+                      color={agreedTerms ? c.gold : (errors.agreedTerms ? c.red : c.placeholder)}
+                    />
+                    <Text style={s.agreeTxt}>{t('agreeTicketingTerms')}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => router.push('/ticketing-terms')}>
+                    <Text style={s.agreeLink}>{t('seeFullTerms')}</Text>
+                  </TouchableOpacity>
+                  {!!errors.agreedTerms && (
+                    <Text style={s.agreeErr}>{t('mustAgreeTerms')}</Text>
+                  )}
+                </View>
+              )}
             </>
           )}
 
@@ -1193,7 +1198,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   ticketBtnPaid:{borderColor:c.primary,backgroundColor:c.primary},
   ticketBtnTxt:{fontSize:14,fontWeight:'700',color:c.textMuted},
   ticketBtnSub:{fontSize:11,color:c.textMuted},
-  agreeWrap:{marginTop:4,gap:6},
+  agreeWrap:{marginTop:20,marginBottom:8,gap:10},
   agreeRow:{flexDirection:'row',alignItems:'flex-start',gap:9},
   agreeTxt:{flex:1,fontSize:13.5,color:c.text,lineHeight:19},
   agreeLink:{fontSize:13,fontWeight:'700',color:c.gold,marginLeft:30},
