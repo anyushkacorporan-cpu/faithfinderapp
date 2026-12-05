@@ -124,17 +124,21 @@ export default function EventsScreen() {
    * counts never heard about it: "Attending (1)" sat over "0 found — No
    * events yet" for an event that had already happened.
    *
-   * Hiding finished events is right for the List tab, which is a place
-   * people browse to find something to go to. It is wrong for Attending and
-   * Saved, which are the person's own shelf: a ticket somebody holds does
-   * not stop being theirs the day after the event, and an empty tab is a
-   * worse answer than a past one.
+   * A finished event leaves all three tabs, not just the one people browse.
+   * This screen is about what is still to come: Attending answers "where am
+   * I going", not "where have I been", and a Saved event that has happened
+   * is a dead link. My Tickets keeps the history, and My Events keeps the
+   * organiser's, so nothing is lost by this screen letting go of it.
+   *
+   * (An earlier pass kept past events on Attending and Saved, on the
+   * reasoning that a ticket stays yours after the event. True, but this is
+   * not where somebody looks for it.)
    *
    * So the rule lives here, once, and the count is the length of exactly
    * what the list will show.
    */
   const eventsForTab = (tab: string) => {
-    const base = tab === 'List' ? allEvents.filter((e: any) => !hasEnded(e)) : allEvents;
+    const base = allEvents.filter((e: any) => !hasEnded(e));
     if (tab === 'Saved') return base.filter((e: any) => saved.includes(e.id));
     if (tab === 'Attending') return base.filter((e: any) => attending.includes(e.id));
     return base;

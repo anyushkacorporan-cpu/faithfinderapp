@@ -825,6 +825,8 @@ const translations: Record<string, Record<Lang, string>> = {
   // English because the parser reads English month names -- showing a
   // Spanish organiser 'Dic 8' would be telling them to type something the
   // app then refuses.
+  // The divider over past tickets in My Tickets.
+  tk11: { English: 'Past', Español: 'Pasados' },
   tk09: { English: 'That date could not be read', Español: 'No se pudo leer esa fecha' },
   tk10: {
     English: 'Write it with the month, day and year, like Dec 8, 2026. Without the year the app would have to guess, and guessing wrong moves your event by a year.',
