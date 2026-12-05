@@ -425,6 +425,17 @@ export default function EventCheckoutScreen() {
               <RefundPolicyNote policy={fullEvent?.refundPolicy} />
             )}
 
+            <View style={s.agreeRow}>
+              <TouchableOpacity style={[s.checkbox, agreed && s.checkboxChecked]} onPress={() => setAgreed(a => !a)}>
+                {agreed && <Ionicons name="checkmark" size={13} color={c.onPrimary}/>}
+              </TouchableOpacity>
+              <Text style={s.agreeTxt}>{t('agreeTerms')}</Text>
+            </View>
+
+            {/* Below the checkbox, not above it. "the above terms and
+                conditions" pointed at the refund policy box with the link to
+                them sitting in between, so the sentence named one thing and
+                the line directly over it was another. */}
             <TouchableOpacity
               style={s.termsLinkRow}
               onPress={() => router.push('/ticketing-terms')}
@@ -433,13 +444,6 @@ export default function EventCheckoutScreen() {
               <Text style={s.termsLinkTxt}>{t('byRegisteringAgreeTerms')}</Text>
               <Ionicons name="chevron-forward" size={14} color={c.gold} />
             </TouchableOpacity>
-
-            <View style={s.agreeRow}>
-              <TouchableOpacity style={[s.checkbox, agreed && s.checkboxChecked]} onPress={() => setAgreed(a => !a)}>
-                {agreed && <Ionicons name="checkmark" size={13} color={c.onPrimary}/>}
-              </TouchableOpacity>
-              <Text style={s.agreeTxt}>{t('agreeTerms')}</Text>
-            </View>
           </View>
 
           <View style={{height:120}} />
@@ -506,7 +510,10 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   termsTxt:{fontSize:13,color:c.textSecondary,lineHeight:19},
   termsLinkRow:{flexDirection:'row',alignItems:'center',gap:4,marginTop:10,paddingVertical:2},
   termsLinkTxt:{flex:1,fontSize:12.5,color:c.gold,fontWeight:'600',lineHeight:18},
-  agreeRow:{flexDirection:'row',alignItems:'center',gap:10},
+  // marginTop was on the terms link while it sat here. The two swapped
+  // places, so the spacing follows: without it the checkbox butts up
+  // against the refund policy box above.
+  agreeRow:{flexDirection:'row',alignItems:'center',gap:10,marginTop:12},
   checkbox:{width:20,height:20,borderRadius:4,borderWidth:1.5,borderColor:c.placeholder,alignItems:'center',justifyContent:'center'},
   checkboxChecked:{backgroundColor:c.primary,borderColor:c.primary},
   agreeTxt:{fontSize:14,color:c.text,flex:1},

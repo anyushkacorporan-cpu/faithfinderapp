@@ -9,6 +9,7 @@ import { getEvents, updateEvent, formatPrice } from '../src/lib/eventsStore';
 import { endsAtFromText, startsAtFromText, parseDayText } from '../src/lib/eventTime';
 import { flushEventNotices } from '../src/lib/eventNotifyApi';
 import { KeyboardScreen } from '../src/components/KeyboardScreen';
+import { DateTimeSheet, formatDate, formatTime } from '../src/components/DateTimeSheet';
 import { platformFeePerTicket, organizerPayoutPerTicket } from '../src/lib/ticketPricing';
 
 export default function EditEventScreen() {
@@ -20,8 +21,38 @@ export default function EditEventScreen() {
 
   const [title, setTitle] = useState(event?.title || '');
   const [description, setDescription] = useState(event?.description || '');
-  const [date, setDate] = useState(event?.date || '');
-  const [time, setTime] = useState(event?.time || '');
+  /**
+   * Pickers, where there were two free-text boxes.
+   *
+   * The boxes are what produced an event reading "Mon, Dec 8, 2026" whose
+   * stored start was the 7th: the text was saved, the instant behind it
+   * could not be read back, and the screen showed one thing while the app
+   * acted on another. A wheel cannot be mistyped.
+   *
+   * Seeded from startsAt and endsAt rather than from the displayed text,
+   * because those are the instants the app actually acts on -- registration
+   * closing and the payout clock -- and the text is what drifted away from
+   * them. An event from before those columns existed falls back to no
+   * selection, which the save then leaves alone.
+   */
+  const seedStart = event?.startsAt ? new Date(event.startsAt) : null;
+  const seedEnd = event?.endsAt ? new Date(event.endsAt) : null;
+  const [startDate, setStartDate] = useState<Date|null>(
+    seedStart && !isNaN(seedStart.getTime()) ? seedStart : null);
+  const [startTime, setStartTime] = useState<Date|null>(
+    seedStart && !isNaN(seedStart.getTime()) ? seedStart : null);
+  const [endTime, setEndTime] = useState<Date|null>(
+    seedEnd && !isNaN(seedEnd.getTime()) ? seedEnd : null);
+
+  const [showPicker, setShowPicker] = useState(false);
+  const [pickerTarget, setPickerTarget] = useState<'date'|'start'|'end'>('date');
+
+  // Exactly what create-event writes, so an event edited here and one made
+  // there are indistinguishable afterwards.
+  const date = startDate ? formatDate(startDate) : (event?.date || '');
+  const time = startTime
+    ? formatTime(startTime) + (endTime ? ' – ' + formatTime(endTime) : '')
+    : (event?.time || '');
   const [isPaid, setIsPaid] = useState(event?.isPaid || false);
   const [priceText, setPriceText] = useState(event?.isPaid ? String(event.ticketPrice) : '');
   const [capacityText, setCapacityText] = useState(event?.capacity ? String(event.capacity) : '');
@@ -44,6 +75,45 @@ export default function EditEventScreen() {
     );
   }
 
+  function openPicker(target: 'date'|'start'|'end') {
+    setPickerTarget(target);
+    setShowPicker(true);
+  }
+
+  /** What the wheel opens on: the current choice, or something sensible. */
+  function pickerSeed(): Date {
+    if (pickerTarget === 'date') return startDate ?? new Date();
+    if (pickerTarget === 'start') return startTime ?? startDate ?? new Date();
+    return endTime ?? startTime ?? startDate ?? new Date();
+  }
+
+  function confirmPicker(picked: Date) {
+    setShowPicker(false);
+    if (pickerTarget === 'date') {
+      setStartDate(picked);
+      return;
+    }
+    if (pickerTarget === 'start') {
+      setStartTime(picked);
+      // An end already before the new start is no longer an end. Cleared
+      // rather than nudged: inventing a finish time for somebody's event is
+      // worse than asking them for one.
+      if (endTime && minutesOf(picked) >= minutesOf(endTime)) setEndTime(null);
+      return;
+    }
+    if (startTime && minutesOf(picked) <= minutesOf(startTime)) {
+      Alert.alert(
+        tx('That end is before the start'),
+        tx('Pick a finishing time later than the one the event begins.'),
+      );
+      return;
+    }
+    setEndTime(picked);
+  }
+
+  /** Minutes since midnight. Only the clock matters; both share a day. */
+  function minutesOf(d: Date) { return d.getHours() * 60 + d.getMinutes(); }
+
   function handleSave() {
     if (!title.trim()) { Alert.alert(tx('Title required'), tx('Please enter an event title.')); return; }
     const parsedPrice = isPaid ? parseFloat(priceText) : 0;
@@ -61,10 +131,15 @@ export default function EditEventScreen() {
     // 7th. Refusing the save is the only honest answer -- writing a guessed
     // instant is worse, and keeping a stale one without saying so is how
     // this happened.
+    //
+    // The picker cannot produce text this fails on, so the only way to reach
+    // here now is an event stored before the picker existed whose date was
+    // typed badly and which has no startsAt to seed from. The way out is the
+    // picker, which is what the message says.
     if (date.trim() && !parseDayText(date)) {
       Alert.alert(
         tx('That date could not be read'),
-        tx('Write it with the month, day and year, like Dec 8, 2026. Without the year the app would have to guess, and guessing wrong moves your event by a year.'),
+        tx('Tap the date field and choose one from the calendar.'),
       );
       return;
     }
@@ -119,14 +194,36 @@ export default function EditEventScreen() {
             <TextInput style={s.input} value={title} onChangeText={setTitle} placeholder={tx('Event title')} placeholderTextColor={c.placeholder} />
           </View>
 
+          {/* Buttons, not inputs. A TextInput here would raise the keyboard
+              over the very wheel it is meant to open. */}
+          <View style={s.fieldWrap}>
+            <Text style={s.label}>{t('dateLabel')}</Text>
+            <TouchableOpacity style={s.pickerField} onPress={() => openPicker('date')}>
+              <Text style={startDate ? s.pickerValue : s.pickerPlaceholder}>
+                {startDate ? formatDate(startDate) : tx('e.g. Jan 15, 2026')}
+              </Text>
+              <Ionicons name="calendar-outline" size={17} color={c.textMuted} />
+            </TouchableOpacity>
+          </View>
+
           <View style={s.row}>
             <View style={[s.fieldWrap, {flex:1, marginRight:8}]}>
-              <Text style={s.label}>{t('dateLabel')}</Text>
-              <TextInput style={s.input} value={date} onChangeText={setDate} placeholder={tx('e.g. Jan 15, 2026')} placeholderTextColor={c.placeholder} />
+              <Text style={s.label}>{tx('Starts')}</Text>
+              <TouchableOpacity style={s.pickerField} onPress={() => openPicker('start')}>
+                <Text style={startTime ? s.pickerValue : s.pickerPlaceholder}>
+                  {startTime ? formatTime(startTime) : tx('e.g. 3:00 PM')}
+                </Text>
+                <Ionicons name="time-outline" size={17} color={c.textMuted} />
+              </TouchableOpacity>
             </View>
             <View style={[s.fieldWrap, {flex:1}]}>
-              <Text style={s.label}>{t('timeLabel')}</Text>
-              <TextInput style={s.input} value={time} onChangeText={setTime} placeholder={tx('e.g. 3:00 PM')} placeholderTextColor={c.placeholder} />
+              <Text style={s.label}>{tx('Ends')}</Text>
+              <TouchableOpacity style={s.pickerField} onPress={() => openPicker('end')}>
+                <Text style={endTime ? s.pickerValue : s.pickerPlaceholder}>
+                  {endTime ? formatTime(endTime) : tx('e.g. 5:00 PM')}
+                </Text>
+                <Ionicons name="time-outline" size={17} color={c.textMuted} />
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -177,6 +274,14 @@ export default function EditEventScreen() {
           <View style={{height:40}} />
         </ScrollView>
       </KeyboardScreen>
+
+      <DateTimeSheet
+        visible={showPicker}
+        mode={pickerTarget === 'date' ? 'date' : 'time'}
+        value={pickerSeed()}
+        onCancel={() => setShowPicker(false)}
+        onConfirm={confirmPicker}
+      />
     </SafeAreaView>
   );
 }
@@ -192,6 +297,12 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   row:{flexDirection:'row'},
   label:{fontSize:13,fontWeight:'600',color:c.textSecondary,marginBottom:8},
   input:{borderWidth:1.5,borderColor:c.border,borderRadius:14,paddingHorizontal:16,paddingVertical:13,fontSize:15,color:c.text},
+  // Same box as `input`, so swapping the text fields for pickers changes
+  // nothing about how the form looks -- only what tapping one does.
+  pickerField:{borderWidth:1.5,borderColor:c.border,borderRadius:14,paddingHorizontal:16,paddingVertical:13,
+    flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
+  pickerValue:{fontSize:15,color:c.text,flexShrink:1},
+  pickerPlaceholder:{fontSize:15,color:c.placeholder,flexShrink:1},
   multiline:{height:100,textAlignVertical:'top',paddingTop:12},
   ticketRow:{flexDirection:'row',gap:10},
   ticketBtn:{flex:1,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,borderWidth:1.5,borderColor:c.border,borderRadius:14,paddingVertical:14},
