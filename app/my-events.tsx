@@ -100,12 +100,27 @@ export default function MyEventsScreen() {
     Alert.alert(t('publishedTitle'), t('publishedBody'));
   }
 
-  const STATUS_COLORS: Record<string, string> = {
-    upcoming: '#667eea',
-    active: c.green,
-    past: c.textMuted,
-    draft: c.gold,
+  /**
+   * Solid, not tinted.
+   *
+   * This was one colour per status with '33' appended -- a 20% alpha
+   * background -- and the label drawn in that same colour at full strength.
+   * On the flat gradient cards it was legible. On a card with a cover photo
+   * behind it, a faint purple pill carrying purple text simply disappeared,
+   * and UPCOMING was invisible on every event with an image.
+   *
+   * So each status carries a background that owes nothing to what is behind
+   * it, and a text colour chosen against that background rather than against
+   * the photo. Gold is the app's own #c9a96e and takes dark text; the other
+   * three are dark enough to take white.
+   */
+  const STATUS_COLORS: Record<string, { bg: string; fg: string }> = {
+    upcoming: { bg: '#4758a4', fg: '#ffffff' },
+    active:   { bg: c.green,   fg: '#ffffff' },
+    past:     { bg: '#5a5f6b', fg: '#ffffff' },
+    draft:    { bg: c.gold,    fg: '#1a1a2e' },
   };
+  const statusColor = (status: string) => STATUS_COLORS[status] ?? STATUS_COLORS.upcoming;
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -141,14 +156,14 @@ export default function MyEventsScreen() {
           <View key={event.id} style={s.card}>
             {event.bannerImage ? (
               <ImageBackground source={{uri: event.bannerImage}} style={s.cardBanner} resizeMode="cover">
-                <View style={[s.statusBadge, {backgroundColor: STATUS_COLORS[event.status] + '33'}]}>
-                  <Text style={[s.statusTxt, {color: STATUS_COLORS[event.status]}]}>{event.status.toUpperCase()}</Text>
+                <View style={[s.statusBadge, {backgroundColor: statusColor(event.status).bg}]}>
+                  <Text style={[s.statusTxt, {color: statusColor(event.status).fg}]}>{event.status.toUpperCase()}</Text>
                 </View>
               </ImageBackground>
             ) : (
               <LinearGradient colors={event.bannerColor} style={s.cardBanner} start={{x:0,y:0}} end={{x:1,y:1}}>
-                <View style={[s.statusBadge, {backgroundColor: STATUS_COLORS[event.status] + '33'}]}>
-                  <Text style={[s.statusTxt, {color: STATUS_COLORS[event.status]}]}>{event.status.toUpperCase()}</Text>
+                <View style={[s.statusBadge, {backgroundColor: statusColor(event.status).bg}]}>
+                  <Text style={[s.statusTxt, {color: statusColor(event.status).fg}]}>{event.status.toUpperCase()}</Text>
                 </View>
               </LinearGradient>
             )}
@@ -269,7 +284,10 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   eventMeta:{gap:5,marginBottom:10},
   eventMetaItem:{flexDirection:'row',alignItems:'center',gap:6},
   eventMetaTxt:{fontSize:12,color:c.textMuted},
-  statusBadge:{alignSelf:'flex-start',borderRadius:100,paddingHorizontal:10,paddingVertical:3},
+  // The shadow is what keeps the edge of the pill off a busy photo. Kept
+  // small: it is there to separate, not to be noticed.
+  statusBadge:{alignSelf:'flex-start',borderRadius:100,paddingHorizontal:10,paddingVertical:3,
+    shadowColor:'#000',shadowOpacity:0.28,shadowRadius:3,shadowOffset:{width:0,height:1},elevation:3},
   statusTxt:{fontSize:10,fontWeight:'700'},
   cardTitle:{fontSize:16,fontWeight:'700',color:c.onPrimary,fontFamily:'PlayfairDisplay_700Bold'},
   cardBody:{padding:14},

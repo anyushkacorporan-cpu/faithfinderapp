@@ -9,6 +9,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { useThemeColors, ThemeColors } from '../src/lib/theme';
 import { useTranslation } from '../src/lib/i18n';
+import { KEYBOARD_SCROLL_PROPS } from '../src/components/KeyboardScreen';
 import {
   fetchAttendees, checkIn, flushCheckinQueue, queuedCount,
   Attendee, ScanOutcome,
@@ -234,10 +235,16 @@ export default function EventCheckinScreen() {
           {loading ? (
             <View style={s.center}><ActivityIndicator color={c.gold} /></View>
           ) : (
+            /* The search box sits above this list and cannot be covered by
+               the keyboard, so the only thing missing here was the tap:
+               without these props the first tap on an attendee just dismissed
+               the keyboard and was swallowed, and checking somebody in took
+               two taps. A drag down now puts the keyboard away. */
             <FlatList
               data={shown}
               keyExtractor={a => a.ticketId}
               contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+              {...KEYBOARD_SCROLL_PROPS}
               ListEmptyComponent={
                 <Text style={s.emptyTxt}>
                   {attendees.length ? t('nobodyByThatName') : t('nobodyRegisteredYet')}
