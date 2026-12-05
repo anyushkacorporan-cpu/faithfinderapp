@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Share, Alert, Modal, TextInput, ImageBackground, Image } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -276,6 +276,26 @@ export default function EventDetailScreen() {
     const q = encodeURIComponent((fullEvent?.location || params.location) || '');
     Linking.openURL('maps://?q=' + q).catch(() => Linking.openURL('https://maps.google.com/?q=' + q));
   }
+  /**
+   * The venue photo's own proportions.
+   *
+   * It was drawn in a fixed 220pt box with resizeMode="contain", which is
+   * exactly what put the grey bars down either side: a wide photo in a tall
+   * box leaves the box showing. Measuring the image and giving its container
+   * the same shape means it fills the width with nothing cropped and nothing
+   * left over.
+   *
+   * 16/9 until the measurement arrives, and for good if it never does -- the
+   * layout settles once instead of jumping, and an unmeasurable photo still
+   * gets a sensible box.
+   */
+  const venuePhotoUri = fullEvent?.venueLayoutImage;
+  const [venueRatio, setVenueRatio] = useState(16 / 9);
+  useEffect(() => {
+    if (!venuePhotoUri) return;
+    Image.getSize(venuePhotoUri, (w, h) => { if (w > 0 && h > 0) setVenueRatio(w / h); }, () => {});
+  }, [venuePhotoUri]);
+
 
   return (
     <>
@@ -397,21 +417,31 @@ export default function EventDetailScreen() {
             </View>
           </View>
 
-          {/* The venue map.
-              Organisers have been able to upload one since create-event had
-              the field, and it reached the database and came back down — it
-              was simply never drawn on this screen, so every map uploaded so
-              far has been invisible to the people it was for. Contained
-              rather than cropped: a seating chart with its edges cut off is
-              worse than none. */}
-          {!!fullEvent?.venueLayoutImage && (
-            <View style={s.venueMapWrap}>
-              <Image
-                source={{uri: fullEvent.venueLayoutImage}}
-                style={s.venueMapImg}
-                resizeMode="contain"
-                accessibilityLabel={tx('Venue map')}
-              />
+          {/* Venue.
+              The photo was here on its own, with no heading and no words, so
+              nobody could tell whether they were looking at the building, a
+              seating chart or a stock image. The name and the address are
+              what somebody standing outside actually needs; the photo is how
+              they know they are at the right door. */}
+          {(!!fullEvent?.venueName || !!fullEvent?.venueAddress || !!venuePhotoUri) && (
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>{tx('Venue')}</Text>
+              {!!fullEvent?.venueName && (
+                <Text style={s.venueName}>{fullEvent.venueName}</Text>
+              )}
+              {!!fullEvent?.venueAddress && (
+                <Text style={s.venueAddress}>{fullEvent.venueAddress}</Text>
+              )}
+              {!!venuePhotoUri && (
+                <View style={s.venueMapWrap}>
+                  <Image
+                    source={{uri: venuePhotoUri}}
+                    style={[s.venueMapImg, {aspectRatio: venueRatio}]}
+                    resizeMode="cover"
+                    accessibilityLabel={tx('Venue photo')}
+                  />
+                </View>
+              )}
             </View>
           )}
 
@@ -939,9 +969,15 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   // gaps "contain" left. The gradient shown when an event has no photo
   // paints over this anyway, so nothing about that case changes.
   banner:{aspectRatio:16/9,justifyContent:'flex-start',padding:16},
-  venueMapWrap:{marginHorizontal:16,marginBottom:16,borderRadius:14,overflow:'hidden',
+  venueName:{fontSize:15,fontWeight:'700',color:c.text,marginBottom:2},
+  venueAddress:{fontSize:13.5,color:c.textSecondary,lineHeight:19,marginBottom:12},
+  // marginHorizontal:16 used to sit on top of body's own 16pt padding, so
+  // the photo was inset twice and came out narrower than everything around
+  // it. The section provides the inset now.
+  venueMapWrap:{borderRadius:14,overflow:'hidden',
     borderWidth:1,borderColor:c.border,backgroundColor:c.cardAlt},
-  venueMapImg:{width:'100%',height:220},
+  // No height: the aspect ratio is measured from the photo and passed in.
+  venueMapImg:{width:'100%'},
   bannerTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
   backBtn:{width:38,height:38,borderRadius:19,backgroundColor:'rgba(0,0,0,0.3)',alignItems:'center',justifyContent:'center'},
   bannerTopRight:{flexDirection:'row',gap:8},

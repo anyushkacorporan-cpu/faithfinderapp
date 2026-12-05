@@ -132,6 +132,61 @@ test('midnight and noon land where they should', () => {
   assert.equal(at('14:30'), 14);
 });
 
+// ── A finished event has to leave, and stay found ────────────────────────
+//
+// tabForEvent and hasEnded are unit-tested above; these check that the three
+// screens actually ask them. Each screen had its own idea of 'past' and all
+// three were wrong in a different way on the same November event.
+
+test('the Events tabs all drop a finished event, counts included', () => {
+  const src = readFileSync(join(here, '..', '..', 'app', '(tabs)', 'events.tsx'), 'utf8');
+  // One base list for List, Attending and Saved. When the filter was applied
+  // to only one of them, the tab read "Attending (1)" over an empty list.
+  assert.match(src, /const eventsForTab[\s\S]{0,300}?const base = allEvents\.filter\(\(e: any\) => !hasEnded\(e\)\);/,
+    'a finished event can still reach one of the tabs');
+  assert.doesNotMatch(src, /tab === 'List' \? allEvents\.filter/,
+    'List is being treated differently from the other tabs again');
+});
+
+test('the My Events pill is worked out, not read from a stored column', () => {
+  const src = readFileSync(join(here, '..', '..', 'app', 'my-events.tsx'), 'utf8');
+  // Nothing has ever written 'past' to events.status, so a November event
+  // announced itself UPCOMING in December while sitting in the Past tab.
+  assert.doesNotMatch(src, /statusColor\(event\.status\)/,
+    'the pill is reading events.status again, which nothing maintains');
+  assert.match(src, /tabForEvent/,
+    'the pill no longer shares tabForEvent with the tabs');
+});
+
+test('My Tickets keeps the history, below the line rather than in it', () => {
+  const src = readFileSync(join(here, '..', '..', 'app', 'my-tickets.tsx'), 'utf8');
+  assert.match(src, /const pastTickets = tickets\.filter\(ticketIsPast\)/,
+    'past tickets are no longer separated out');
+  assert.match(src, /hasEnded\(ev\)/,
+    'the split must come from the event, not the date frozen on the ticket');
+  // The receipt is the point. A past ticket is never dropped from the list.
+  assert.match(src, /\{pastTickets\.map\(ticketCard\)\}/,
+    'past tickets are being hidden instead of moved');
+});
+
+test('both event screens share one date and time picker', () => {
+  // edit-event had two free-text boxes where create-event had wheels, and
+  // that asymmetry is what produced an event reading Dec 8 whose stored
+  // start was the 7th. Shared rather than copied so they cannot drift back
+  // apart.
+  const edit = readFileSync(join(here, '..', '..', 'app', 'edit-event.tsx'), 'utf8');
+  const create = readFileSync(join(here, '..', '..', 'app', 'create-event.tsx'), 'utf8');
+  for (const [name, src] of [['edit-event', edit], ['create-event', create]] as const) {
+    assert.match(src, /from '\.\.\/src\/components\/DateTimeSheet'/,
+      name + ' is not using the shared picker');
+  }
+  // A TextInput here would raise the keyboard over the wheel it opens.
+  assert.doesNotMatch(edit, /onChangeText=\{setDate\}|onChangeText=\{setTime\}/,
+    'the date or time can be typed into again');
+  assert.match(edit, /minutesOf\(picked\) <= minutesOf\(startTime\)/,
+    'an end time before the start is no longer refused');
+});
+
 test('the edit screen refuses a date it cannot read', () => {
   // The parser above makes the common formats work. This is the other half:
   // when something still will not parse, the organiser has to be told. The

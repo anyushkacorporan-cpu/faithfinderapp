@@ -1,14 +1,11 @@
 import { useState, useCallback, useRef } from 'react';
-import {
-  View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
-  Switch, Alert, Image, Platform, Modal
-} from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Switch, Alert, Image, Modal } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { DateTimeSheet, formatDate, formatTime } from '../src/components/DateTimeSheet';
 import { useThemeColors, ThemeColors } from '../src/lib/theme';
 import { addEvent, formatPrice, Currency, RefundPolicy } from '../src/lib/eventsStore';
 import { getUser } from '../src/lib/userStore';
@@ -45,13 +42,6 @@ const GRADIENT_COLORS: Record<string,[string,string]> = {
   Retreat:['#0f3460','#1a1a2e'],
   Other:['#1a1a2e','#2d2240'],
 };
-
-function formatDate(d: Date) {
-  return d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'});
-}
-function formatTime(d: Date) {
-  return d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true});
-}
 
 export default function CreateEventScreen() {
   const c = useThemeColors();
@@ -218,26 +208,23 @@ export default function CreateEventScreen() {
     setShowPicker(true);
   }
 
-  function handlePickerChange(_: any, selected?: Date) {
-    if (Platform.OS==='android') setShowPicker(false);
-    if (!selected) return;
-    setTempDate(selected);
-  }
-
-  function confirmPicker() {
-    if (pickerTarget==='startDate') setStartDate(tempDate);
-    else if (pickerTarget==='startTime') setStartTime(tempDate);
-    else if (pickerTarget==='endDate') setEndDate(tempDate);
-    else if (pickerTarget==='endTime') setEndTime(tempDate);
+  // DateTimeSheet holds the spinner's running value and hands back only the
+  // one that was confirmed, so there is no per-turn handler here any more.
+  // tempDate is now purely the value the sheet opens on.
+  function confirmPicker(picked: Date) {
+    if (pickerTarget==='startDate') setStartDate(picked);
+    else if (pickerTarget==='startTime') setStartTime(picked);
+    else if (pickerTarget==='endDate') setEndDate(picked);
+    else if (pickerTarget==='endTime') setEndTime(picked);
     else if (pickerTarget==='closeDate') {
       // Keep whatever time was already chosen when only the day moves.
-      const next = new Date(tempDate);
+      const next = new Date(picked);
       if (closeAt) next.setHours(closeAt.getHours(), closeAt.getMinutes(), 0, 0);
       setCloseAt(next);
     }
     else if (pickerTarget==='closeTime') {
-      const next = new Date(closeAt ?? startDate ?? tempDate);
-      next.setHours(tempDate.getHours(), tempDate.getMinutes(), 0, 0);
+      const next = new Date(closeAt ?? startDate ?? picked);
+      next.setHours(picked.getHours(), picked.getMinutes(), 0, 0);
       setCloseAt(next);
     }
     setShowPicker(false);
@@ -952,33 +939,14 @@ export default function CreateEventScreen() {
       </KeyboardScreen>
 
       {/* Date/Time Picker Modal */}
-      <Modal visible={showPicker} transparent animationType="slide">
-        <View style={s.pickerOverlay}>
-          <TouchableOpacity style={{flex:1}} activeOpacity={1} onPress={()=>setShowPicker(false)}/>
-          <View style={s.pickerSheet}>
-            <View style={s.pickerSheetHdr}>
-              <TouchableOpacity onPress={()=>setShowPicker(false)}>
-                <Text style={s.pickerCancel}>{t('cancel')}</Text>
-              </TouchableOpacity>
-              <Text style={s.pickerSheetTitle}>{pickerTarget.includes('Time')?'Select Time':'Select Date'}</Text>
-              <TouchableOpacity onPress={confirmPicker}>
-                <Text style={s.pickerDone}>{t('done')}</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={s.pickerContainer}>
-              <DateTimePicker
-                value={tempDate}
-                mode={pickerMode}
-                display="spinner"
-                onChange={handlePickerChange}
-                minimumDate={pickerMode==='date' ? new Date() : undefined}
-                textColor={c.navy}
-                themeVariant="light"
-              />
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <DateTimeSheet
+        visible={showPicker}
+        mode={pickerMode}
+        value={tempDate}
+        minimumDate={pickerMode==='date' ? new Date() : undefined}
+        onCancel={()=>setShowPicker(false)}
+        onConfirm={confirmPicker}
+      />
 
       {/* Full Preview Modal */}
       <Modal visible={showPreview} animationType="slide" presentationStyle="pageSheet">
@@ -1225,13 +1193,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   prevBtnTxt:{fontSize:15,fontWeight:'700',color:c.text},
   nextBtn:{flex:2,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,backgroundColor:c.primary,borderRadius:14,paddingVertical:14},
   nextBtnTxt:{fontSize:15,fontWeight:'700',color:c.onPrimary},
-  pickerOverlay:{flex:1,backgroundColor:'rgba(0,0,0,0.5)',justifyContent:'flex-end'},
-  pickerSheet:{backgroundColor:c.card,borderTopLeftRadius:24,borderTopRightRadius:24,paddingBottom:40},
-  pickerSheetHdr:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingHorizontal:20,paddingVertical:16,borderBottomWidth:1,borderBottomColor:c.border},
-  pickerCancel:{fontSize:16,color:c.textMuted,fontWeight:'500'},
-  pickerSheetTitle:{fontSize:16,fontWeight:'700',color:c.text},
-  pickerDone:{fontSize:16,color:c.gold,fontWeight:'700'},
-  pickerContainer:{backgroundColor:c.card,paddingVertical:8},
   previewModalHdr:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,paddingVertical:14,borderBottomWidth:1,borderBottomColor:c.border,backgroundColor:c.card},
   previewModalTitle:{fontSize:17,fontWeight:'700',color:c.text},
   previewCloseBtn:{width:32,height:32,borderRadius:16,backgroundColor:c.cardAlt,alignItems:'center',justifyContent:'center'},

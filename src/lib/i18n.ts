@@ -825,10 +825,25 @@ const translations: Record<string, Record<Lang, string>> = {
   // English because the parser reads English month names -- showing a
   // Spanish organiser 'Dic 8' would be telling them to type something the
   // app then refuses.
+  // The divider over past tickets in My Tickets.
+  tk11: { English: 'Past', Español: 'Pasados' },
+  // The venue section on the event page.
+  tk12: { English: 'Venue', Español: 'Lugar' },
+  tk13: { English: 'Venue photo', Español: 'Foto del lugar' },
+  // The shared date/time sheet, and the Edit Event fields that open it.
+  tk14: { English: 'Select Date', Español: 'Selecciona la fecha' },
+  tk15: { English: 'Select Time', Español: 'Selecciona la hora' },
+  tk16: { English: 'Starts', Español: 'Comienza' },
+  tk17: { English: 'e.g. 5:00 PM', Español: 'p. ej. 5:00 PM' },
+  tk18: { English: 'That end is before the start', Español: 'Esa hora de fin es anterior al inicio' },
+  tk19: {
+    English: 'Pick a finishing time later than the one the event begins.',
+    Español: 'Elige una hora de fin posterior a la hora en que comienza el evento.',
+  },
   tk09: { English: 'That date could not be read', Español: 'No se pudo leer esa fecha' },
   tk10: {
-    English: 'Write it with the month, day and year, like Dec 8, 2026. Without the year the app would have to guess, and guessing wrong moves your event by a year.',
-    Español: 'Escríbela con el mes, el día y el año, como Dec 8, 2026. Sin el año la app tendría que adivinar, y adivinar mal mueve tu evento un año entero.',
+    English: 'Tap the date field and choose one from the calendar.',
+    Español: 'Toca el campo de fecha y elige una en el calendario.',
   },
   noTicketsTitle: { English: 'No tickets yet', Español: 'Aún no tienes boletos' },
   noTicketsBody: {
