@@ -122,6 +122,25 @@ export default function MyEventsScreen() {
   };
   const statusColor = (status: string) => STATUS_COLORS[status] ?? STATUS_COLORS.upcoming;
 
+  /**
+   * What the pill says, worked out from the clock.
+   *
+   * It read `event.status`, a stored column, and NOTHING has ever written
+   * 'past' to it -- not the app, not the server, not a migration. So an
+   * event on 21 November still announced itself as UPCOMING on 5 December,
+   * while sitting in the Past tab two inches above, because the tabs are
+   * decided by tabForEvent and the pill was not.
+   *
+   * One source now. tabForEvent names the tab; this turns that name into
+   * the key the colours are stored under, so the pill and the tab can only
+   * ever agree.
+   */
+  const TAB_TO_STATUS: Record<string, string> = {
+    Upcoming: 'upcoming', Active: 'active', Past: 'past', Drafts: 'draft',
+  };
+  const liveStatus = (event: Parameters<typeof tabForEvent>[0]) =>
+    TAB_TO_STATUS[tabForEvent(event)] ?? 'upcoming';
+
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={s.hdr}>
@@ -156,14 +175,14 @@ export default function MyEventsScreen() {
           <View key={event.id} style={s.card}>
             {event.bannerImage ? (
               <ImageBackground source={{uri: event.bannerImage}} style={s.cardBanner} resizeMode="cover">
-                <View style={[s.statusBadge, {backgroundColor: statusColor(event.status).bg}]}>
-                  <Text style={[s.statusTxt, {color: statusColor(event.status).fg}]}>{event.status.toUpperCase()}</Text>
+                <View style={[s.statusBadge, {backgroundColor: statusColor(liveStatus(event)).bg}]}>
+                  <Text style={[s.statusTxt, {color: statusColor(liveStatus(event)).fg}]}>{liveStatus(event).toUpperCase()}</Text>
                 </View>
               </ImageBackground>
             ) : (
               <LinearGradient colors={event.bannerColor} style={s.cardBanner} start={{x:0,y:0}} end={{x:1,y:1}}>
-                <View style={[s.statusBadge, {backgroundColor: statusColor(event.status).bg}]}>
-                  <Text style={[s.statusTxt, {color: statusColor(event.status).fg}]}>{event.status.toUpperCase()}</Text>
+                <View style={[s.statusBadge, {backgroundColor: statusColor(liveStatus(event)).bg}]}>
+                  <Text style={[s.statusTxt, {color: statusColor(liveStatus(event)).fg}]}>{liveStatus(event).toUpperCase()}</Text>
                 </View>
               </LinearGradient>
             )}

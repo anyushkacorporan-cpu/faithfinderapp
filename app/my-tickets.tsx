@@ -131,6 +131,211 @@ export default function MyTicketsScreen() {
     void refresh();
   }
 
+  /**
+   * One ticket. Lifted out of the list so the upcoming and the past
+   * sections can each draw the same card -- it was inline when there was
+   * only ever one list.
+   */
+  const ticketCard = (ticket: Ticket) => {
+    const request = requestFor(ticket.id);
+    const refunded = ticket.status === 'refunded';
+    const paid = ticket.totalPaid > 0;
+    // Whether the event is over. Read from the event rather than from
+    // the ticket, because a ticket keeps the date it was bought with
+    // and an organiser may have moved the event since.
+    //
+    // The server refuses a cancellation after the end either way. This
+    // is so the button is simply absent rather than present and then
+    // failing, which reads as the app being broken instead of the
+    // request being meaningless.
+    const liveEvent = getEvents().find(e => e.id === ticket.eventId);
+    const over = !!liveEvent && hasEnded(liveEvent);
+    const policy = ticket.refundPolicy || 'standard';
+    // Declined, or five business days gone with no answer.
+    const canEscalate = !!request && !request.escalatedAt &&
+      (request.status === 'declined' ||
+       (request.status === 'requested' && Date.parse(request.respondBy) < Date.now()));
+
+    return (
+      <View key={ticket.id} style={[s.card, refunded && s.cardSpent]}>
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={() => router.push({ pathname: '/event-detail', params: { id: ticket.eventId, title: ticket.eventTitle } })}
+        >
+          <Text style={s.title} numberOfLines={2}>{ticket.eventTitle}</Text>
+        </TouchableOpacity>
+
+        <View style={s.metaRow}>
+          <Ionicons name="calendar-outline" size={14} color={c.textMuted} />
+          {/*
+            The event's date as it is NOW, not as it was when the ticket
+            was bought.
+
+            ticket.eventDate is a copy taken at checkout and never
+            touched again, so an organiser who moves their event leaves
+            every existing ticket holder looking at the old day. This
+            screen showed Dec 8 while My Events, the event page and the
+            confirmation email all said Dec 7 -- and the ticket is the
+            one somebody reads on their way out of the door.
+
+            Every other screen already reads the live event and falls
+            back to its copy; this was the only one that did not. The
+            copy is still the fallback, for a ticket whose event has
+            not synced to this device or has since been deleted:
+            something is better than a blank line.
+          */}
+          <Text style={s.meta} numberOfLines={1}>{liveEvent?.date || ticket.eventDate}</Text>
+        </View>
+        {!!ticket.eventLocation && (
+          <View style={s.metaRow}>
+            <Ionicons name="location-outline" size={14} color={c.textMuted} />
+            <Text style={s.meta} numberOfLines={1}>{ticket.eventLocation}</Text>
+          </View>
+        )}
+
+        {/* The codes. One per seat, so a party of four can be let in
+            separately, and large enough to read off a phone at a door. */}
+        <Text style={s.sectionLbl}>
+          {ticket.ticketIds.length > 1
+            ? `${ticket.ticketIds.length} ${t('ticketsWord')}`
+            : t('ticketWord')}
+        </Text>
+        {/* One QR per seat, with the code under it.
+            The code stays visible on purpose: a scanner that will not
+            focus, a cracked screen, a door with no phone — somebody has
+            to be able to read it out and have it typed in, which is why
+            the alphabet has no I, O, 0 or 1 in it. */}
+        <View style={s.codes}>
+          {ticket.ticketIds.map(code => (
+            <View key={code} style={s.codeCard}>
+              <View style={s.qrBox}>
+                <QRCode
+                  value={code}
+                  size={116}
+                  backgroundColor="#ffffff"
+                  color="#000000"
+                />
+              </View>
+              <Text style={s.codeTxt}>{code}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={s.qrHint}>{t('yourTicketQr')}</Text>
+
+        {paid && (
+          <>
+            <View style={s.rule} />
+            <View style={s.line}>
+              <Text style={s.lineLbl}>{t('youPaid')}</Text>
+              <Text style={s.lineVal}>${ticket.totalPaid.toFixed(2)}</Text>
+            </View>
+            {refunded && (
+              <View style={s.line}>
+                <Text style={s.lineLbl}>{t('refundedWord')}</Text>
+                <Text style={[s.lineVal, { color: c.green }]}>
+                  ${(ticket.refundedAmount ?? 0).toFixed(2)}
+                </Text>
+              </View>
+            )}
+            <Text style={s.policy}>
+              <Text style={s.policyLbl}>{t('refundPolicyWord')}: </Text>
+              {tx(POLICY_TEXT[policy] || POLICY_TEXT.standard)}
+            </Text>
+          </>
+        )}
+
+        {/* Where the request has got to, in the plainest words
+            available. A status nobody can read is not a status. */}
+        {!!request && !refunded && (
+          <View style={s.status}>
+            <Ionicons
+              name={request.status === 'declined' ? 'close-circle' : 'time-outline'}
+              size={16}
+              color={request.status === 'declined' ? c.red : c.gold}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={s.statusTxt}>
+                {request.status === 'requested' && t('refundRequested')}
+                {request.status === 'approved' && t('refundApproved')}
+                {request.status === 'declined' && t('refundDeclined')}
+                {request.status === 'refunded' && t('refundPaid')}
+              </Text>
+              {!!request.declineReason && (
+                <Text style={s.statusSub}>{request.declineReason}</Text>
+              )}
+              {!!request.escalatedAt && (
+                <Text style={s.statusSub}>{t('refundEscalated')}</Text>
+              )}
+            </View>
+          </View>
+        )}
+
+        {paid && !refunded && !request && (
+          <TouchableOpacity style={s.askBtn} onPress={() => { setAsking(ticket); setReason(''); }}>
+            <Text style={s.askTxt}>{t('requestRefund')}</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* A free seat had no way out at all: the refund flow is built
+            around a payment, so somebody who could no longer come kept
+            the seat and the event stayed full with a person in it who
+            was not coming. Nothing is owed, so nobody is asked — it
+            just goes back on sale. */}
+        {!paid && !refunded && !over && (
+          <TouchableOpacity
+            style={s.askBtn}
+            onPress={() => showConfirm({
+              title: t('cancelRegistration'),
+              message: t('cancelRegistrationMsg'),
+              buttons: [
+                { text: t('cancel'), style: 'cancel' },
+                {
+                  text: t('cancelRegistration'),
+                  style: 'destructive',
+                  onPress: () => { void giveUpSeat(ticket); },
+                },
+              ],
+            })}
+          >
+            <Text style={s.askTxt}>{t('cancelRegistration')}</Text>
+          </TouchableOpacity>
+        )}
+
+        {canEscalate && (
+          <TouchableOpacity style={s.escalateBtn} onPress={() => escalate(request!)}>
+            <Text style={s.escalateTxt}>{t('escalateToFourCircle')}</Text>
+          </TouchableOpacity>
+        )}
+
+        {refunded && (
+          <View style={s.refundedBadge}>
+            <Ionicons name="checkmark-circle" size={15} color={c.green} />
+            <Text style={s.refundedTxt}>{t('refundedWord')}</Text>
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  /**
+   * Upcoming above, past below.
+   *
+   * Asked for after a Nov 21 event sat in the middle of the list in
+   * December with no indication it had happened. The split is read from the
+   * event rather than from the ticket, for the same reason the date is: a
+   * ticket keeps what it was bought with, and the organiser may have moved
+   * the event since.
+   *
+   * Nothing is dropped. A past ticket is the receipt and the proof somebody
+   * was there, and it is the one list in the app that has to keep both.
+   */
+  const ticketIsPast = (ticket: Ticket) => {
+    const ev = getEvents().find(e => e.id === ticket.eventId);
+    return !!ev && hasEnded(ev);
+  };
+  const upcomingTickets = tickets.filter(t => !ticketIsPast(t));
+  const pastTickets = tickets.filter(ticketIsPast);
+
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={s.hdr}>
@@ -153,186 +358,17 @@ export default function MyTicketsScreen() {
               <Text style={s.browseTxt}>{t('browseEvents')}</Text>
             </TouchableOpacity>
           </View>
-        ) : tickets.map(ticket => {
-          const request = requestFor(ticket.id);
-          const refunded = ticket.status === 'refunded';
-          const paid = ticket.totalPaid > 0;
-          // Whether the event is over. Read from the event rather than from
-          // the ticket, because a ticket keeps the date it was bought with
-          // and an organiser may have moved the event since.
-          //
-          // The server refuses a cancellation after the end either way. This
-          // is so the button is simply absent rather than present and then
-          // failing, which reads as the app being broken instead of the
-          // request being meaningless.
-          const liveEvent = getEvents().find(e => e.id === ticket.eventId);
-          const over = !!liveEvent && hasEnded(liveEvent);
-          const policy = ticket.refundPolicy || 'standard';
-          // Declined, or five business days gone with no answer.
-          const canEscalate = !!request && !request.escalatedAt &&
-            (request.status === 'declined' ||
-             (request.status === 'requested' && Date.parse(request.respondBy) < Date.now()));
-
-          return (
-            <View key={ticket.id} style={[s.card, refunded && s.cardSpent]}>
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => router.push({ pathname: '/event-detail', params: { id: ticket.eventId, title: ticket.eventTitle } })}
-              >
-                <Text style={s.title} numberOfLines={2}>{ticket.eventTitle}</Text>
-              </TouchableOpacity>
-
-              <View style={s.metaRow}>
-                <Ionicons name="calendar-outline" size={14} color={c.textMuted} />
-                {/*
-                  The event's date as it is NOW, not as it was when the ticket
-                  was bought.
-
-                  ticket.eventDate is a copy taken at checkout and never
-                  touched again, so an organiser who moves their event leaves
-                  every existing ticket holder looking at the old day. This
-                  screen showed Dec 8 while My Events, the event page and the
-                  confirmation email all said Dec 7 -- and the ticket is the
-                  one somebody reads on their way out of the door.
-
-                  Every other screen already reads the live event and falls
-                  back to its copy; this was the only one that did not. The
-                  copy is still the fallback, for a ticket whose event has
-                  not synced to this device or has since been deleted:
-                  something is better than a blank line.
-                */}
-                <Text style={s.meta} numberOfLines={1}>{liveEvent?.date || ticket.eventDate}</Text>
-              </View>
-              {!!ticket.eventLocation && (
-                <View style={s.metaRow}>
-                  <Ionicons name="location-outline" size={14} color={c.textMuted} />
-                  <Text style={s.meta} numberOfLines={1}>{ticket.eventLocation}</Text>
-                </View>
-              )}
-
-              {/* The codes. One per seat, so a party of four can be let in
-                  separately, and large enough to read off a phone at a door. */}
-              <Text style={s.sectionLbl}>
-                {ticket.ticketIds.length > 1
-                  ? `${ticket.ticketIds.length} ${t('ticketsWord')}`
-                  : t('ticketWord')}
-              </Text>
-              {/* One QR per seat, with the code under it.
-                  The code stays visible on purpose: a scanner that will not
-                  focus, a cracked screen, a door with no phone — somebody has
-                  to be able to read it out and have it typed in, which is why
-                  the alphabet has no I, O, 0 or 1 in it. */}
-              <View style={s.codes}>
-                {ticket.ticketIds.map(code => (
-                  <View key={code} style={s.codeCard}>
-                    <View style={s.qrBox}>
-                      <QRCode
-                        value={code}
-                        size={116}
-                        backgroundColor="#ffffff"
-                        color="#000000"
-                      />
-                    </View>
-                    <Text style={s.codeTxt}>{code}</Text>
-                  </View>
-                ))}
-              </View>
-              <Text style={s.qrHint}>{t('yourTicketQr')}</Text>
-
-              {paid && (
-                <>
-                  <View style={s.rule} />
-                  <View style={s.line}>
-                    <Text style={s.lineLbl}>{t('youPaid')}</Text>
-                    <Text style={s.lineVal}>${ticket.totalPaid.toFixed(2)}</Text>
-                  </View>
-                  {refunded && (
-                    <View style={s.line}>
-                      <Text style={s.lineLbl}>{t('refundedWord')}</Text>
-                      <Text style={[s.lineVal, { color: c.green }]}>
-                        ${(ticket.refundedAmount ?? 0).toFixed(2)}
-                      </Text>
-                    </View>
-                  )}
-                  <Text style={s.policy}>
-                    <Text style={s.policyLbl}>{t('refundPolicyWord')}: </Text>
-                    {tx(POLICY_TEXT[policy] || POLICY_TEXT.standard)}
-                  </Text>
-                </>
-              )}
-
-              {/* Where the request has got to, in the plainest words
-                  available. A status nobody can read is not a status. */}
-              {!!request && !refunded && (
-                <View style={s.status}>
-                  <Ionicons
-                    name={request.status === 'declined' ? 'close-circle' : 'time-outline'}
-                    size={16}
-                    color={request.status === 'declined' ? c.red : c.gold}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.statusTxt}>
-                      {request.status === 'requested' && t('refundRequested')}
-                      {request.status === 'approved' && t('refundApproved')}
-                      {request.status === 'declined' && t('refundDeclined')}
-                      {request.status === 'refunded' && t('refundPaid')}
-                    </Text>
-                    {!!request.declineReason && (
-                      <Text style={s.statusSub}>{request.declineReason}</Text>
-                    )}
-                    {!!request.escalatedAt && (
-                      <Text style={s.statusSub}>{t('refundEscalated')}</Text>
-                    )}
-                  </View>
-                </View>
-              )}
-
-              {paid && !refunded && !request && (
-                <TouchableOpacity style={s.askBtn} onPress={() => { setAsking(ticket); setReason(''); }}>
-                  <Text style={s.askTxt}>{t('requestRefund')}</Text>
-                </TouchableOpacity>
-              )}
-
-              {/* A free seat had no way out at all: the refund flow is built
-                  around a payment, so somebody who could no longer come kept
-                  the seat and the event stayed full with a person in it who
-                  was not coming. Nothing is owed, so nobody is asked — it
-                  just goes back on sale. */}
-              {!paid && !refunded && !over && (
-                <TouchableOpacity
-                  style={s.askBtn}
-                  onPress={() => showConfirm({
-                    title: t('cancelRegistration'),
-                    message: t('cancelRegistrationMsg'),
-                    buttons: [
-                      { text: t('cancel'), style: 'cancel' },
-                      {
-                        text: t('cancelRegistration'),
-                        style: 'destructive',
-                        onPress: () => { void giveUpSeat(ticket); },
-                      },
-                    ],
-                  })}
-                >
-                  <Text style={s.askTxt}>{t('cancelRegistration')}</Text>
-                </TouchableOpacity>
-              )}
-
-              {canEscalate && (
-                <TouchableOpacity style={s.escalateBtn} onPress={() => escalate(request!)}>
-                  <Text style={s.escalateTxt}>{t('escalateToFourCircle')}</Text>
-                </TouchableOpacity>
-              )}
-
-              {refunded && (
-                <View style={s.refundedBadge}>
-                  <Ionicons name="checkmark-circle" size={15} color={c.green} />
-                  <Text style={s.refundedTxt}>{t('refundedWord')}</Text>
-                </View>
-              )}
-            </View>
-          );
-        })}
+        ) : (
+          <>
+            {upcomingTickets.map(ticketCard)}
+            {pastTickets.length > 0 && (
+              <>
+                <Text style={s.pastHdr}>{tx('Past')}</Text>
+                {pastTickets.map(ticketCard)}
+              </>
+            )}
+          </>
+        )}
       </ScrollView>
 
       {/* Asking */}
@@ -438,6 +474,10 @@ function makeStyles(c: ThemeColors) {
 
     empty: { alignItems: 'center', paddingTop: 70, gap: 10 },
     emptyTitle: { fontSize: 17, fontWeight: '700', color: c.text },
+    // Separates the history from what is still to come. Quiet on purpose:
+    // it is a divider, not a heading anybody came here to read.
+    pastHdr: { fontSize: 13, fontWeight: '700', color: c.textMuted,
+      letterSpacing: 0.6, marginTop: 10, marginBottom: 2 },
     emptyBody: { fontSize: 14, color: c.textMuted, textAlign: 'center', paddingHorizontal: 40 },
     browseBtn: {
       marginTop: 8, backgroundColor: c.gold, borderRadius: 12,
