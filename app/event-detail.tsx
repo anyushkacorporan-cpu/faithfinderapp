@@ -418,30 +418,25 @@ export default function EventDetailScreen() {
           </View>
 
           {/* Venue.
-              The photo was here on its own, with no heading and no words, so
-              nobody could tell whether they were looking at the building, a
-              seating chart or a stock image. The name and the address are
-              what somebody standing outside actually needs; the photo is how
-              they know they are at the right door. */}
-          {(!!fullEvent?.venueName || !!fullEvent?.venueAddress || !!venuePhotoUri) && (
+              A heading and nothing else, because the Location row above
+              already carries the name and the address: location is built as
+              venueName + venueAddress + city + state, so printing them again
+              here said the same thing twice, forty pixels apart, on a page
+              that is meant to be short.
+              What the photo lacked was a label. Without one nobody could
+              tell whether they were looking at the building, a seating chart
+              or stock art. That is all this is. */}
+          {!!venuePhotoUri && (
             <View style={s.section}>
               <Text style={s.sectionTitle}>{tx('Venue')}</Text>
-              {!!fullEvent?.venueName && (
-                <Text style={s.venueName}>{fullEvent.venueName}</Text>
-              )}
-              {!!fullEvent?.venueAddress && (
-                <Text style={s.venueAddress}>{fullEvent.venueAddress}</Text>
-              )}
-              {!!venuePhotoUri && (
-                <View style={s.venueMapWrap}>
-                  <Image
-                    source={{uri: venuePhotoUri}}
-                    style={[s.venueMapImg, {aspectRatio: venueRatio}]}
-                    resizeMode="cover"
-                    accessibilityLabel={tx('Venue photo')}
-                  />
-                </View>
-              )}
+              <View style={s.venueMapWrap}>
+                <Image
+                  source={{uri: venuePhotoUri}}
+                  style={[s.venueMapImg, {aspectRatio: venueRatio}]}
+                  resizeMode="cover"
+                  accessibilityLabel={tx('Venue photo')}
+                />
+              </View>
             </View>
           )}
 
@@ -969,8 +964,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   // gaps "contain" left. The gradient shown when an event has no photo
   // paints over this anyway, so nothing about that case changes.
   banner:{aspectRatio:16/9,justifyContent:'flex-start',padding:16},
-  venueName:{fontSize:15,fontWeight:'700',color:c.text,marginBottom:2},
-  venueAddress:{fontSize:13.5,color:c.textSecondary,lineHeight:19,marginBottom:12},
   // marginHorizontal:16 used to sit on top of body's own 16pt padding, so
   // the photo was inset twice and came out narrower than everything around
   // it. The section provides the inset now.
