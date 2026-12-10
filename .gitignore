@@ -47,6 +47,12 @@ app-example
 
 # Supabase service key — never commit
 .env.local
+# ...and copies of it. `.env*.local` above does not match `.env.local.backup`,
+# because that pattern has to END in `.local`. The backup holds the same
+# DATABASE_URL and keys as the original, so it was sitting untracked and one
+# `git add -A` away from being published.
+.env.local.backup
+.env*.local.*
 
 # Church data pulled from OpenStreetMap: churches-<area>.json in the root from
 # fetch-churches.mjs, data/churches-US-XX.json per state from
