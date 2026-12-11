@@ -87,6 +87,8 @@ const translations: Record<string, Record<Lang, string>> = {
   whatToExpect: { English: 'What to Expect', Español: 'Qué Esperar' },
   whoShouldAttend: { English: 'Who Should Attend', Español: 'Quién Debe Asistir' },
   additionalInfo: { English: 'Additional Information', Español: 'Información Adicional' },
+  gettingThere: { English: 'Getting There', Español: 'Cómo Llegar' },
+  joinUsFaithEvent: { English: 'Join us for this special faith event.', Español: 'Acompáñanos en este evento de fe especial.' },
   calendar: { English: 'Calendar', Español: 'Calendario' },
   invite: { English: 'Invite', Español: 'Invitar' },
   inviteFriends: { English: 'Invite Friends', Español: 'Invitar Amigos' },

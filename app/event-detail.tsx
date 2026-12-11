@@ -66,16 +66,31 @@ export default function EventDetailScreen() {
   const [inviteSent, setInviteSent] = useState(false);
   const [inviteSearch, setInviteSearch] = useState('');
 
-  // There is no lookup table any more — the five demo events it described
-  // are gone. A real event carries its own speakers and agenda, so what is
-  // left here is the shape an event with none of those still has to render.
+  // What the organiser actually typed.
+  //
+  // This was a hardcoded object. Every event in the app showed the same
+  // four-line What to Expect -- Worship, Teaching, Fellowship, Prayer --
+  // and the same "All are welcome", whatever had been filled in, and the
+  // schedule, parking, venue instructions and notes an organiser typed
+  // were never drawn anywhere at all.
+  //
+  // The fields were saving correctly the whole time: the columns are in
+  // 10_events.sql, eventsApi maps them both ways, and updateEvent merges
+  // so an edit does not drop them. They were simply never read back out.
+  //
+  // A section with nothing in it is now hidden rather than filled in with
+  // something plausible. Inventing an agenda for somebody else's event is
+  // worse than leaving the question unanswered.
   const details: Record<string, any> = {
     bannerColor: ['#667eea', '#764ba2'],
-    summary: params.description || 'Join us for this special faith event.',
-    experience: ['Worship', 'Teaching', 'Fellowship', 'Prayer'],
-    speakers: [],
-    audience: 'All are welcome',
-    notes: [],
+    summary: fullEvent?.description || params.description || tx('Join us for this special faith event.'),
+    experience: fullEvent?.experience ?? [],
+    speakers: fullEvent?.speakers ?? [],
+    audience: fullEvent?.audience || '',
+    agenda: fullEvent?.agenda ?? [],
+    parking: fullEvent?.parking || '',
+    venueInstructions: fullEvent?.venueInstructions || '',
+    notes: fullEvent?.notes || '',
   };
 
   function handleShare() { setShowShareComposer(true); }
@@ -442,6 +457,7 @@ export default function EventDetailScreen() {
           )}
 
           {/* Experience */}
+          {details.experience.length > 0 && (
           <View style={s.section}>
             <Text style={s.sectionTitle}>{t('whatToExpect')}</Text>
             <View style={s.experienceCard}>
@@ -453,33 +469,78 @@ export default function EventDetailScreen() {
               ))}
             </View>
           </View>
+          )}
 
-          {/* Audience */}
-          <View style={s.section}>
-            <Text style={s.sectionTitle}>{t('whoShouldAttend')}</Text>
-            <View style={s.audienceCard}>
-              <Ionicons name="people-outline" size={22} color={c.gold} />
-              <Text style={s.audienceTxt}>{details.audience}</Text>
-            </View>
-          </View>
-
-          {/* Notes */}
-          {details.notes.length > 0 && (
+          {/* The running order, which the organiser builds a row at a time
+              in create-event and which had nowhere to appear. Times stay
+              exactly as they were typed -- they are labels on a list, not
+              instants, and nothing computes with them. */}
+          {details.agenda.length > 0 && (
             <View style={s.section}>
-              <Text style={s.sectionTitle}>{t('additionalInfo')}</Text>
-              <View style={s.notesCard}>
-                {details.notes.map((note: any, i: number) => (
-                  <View key={i} style={[s.noteRow, i < details.notes.length-1 && s.noteBorder]}>
-                    <View style={s.noteIconWrap}>
-                      <Ionicons name={note.icon as any} size={18} color={c.text} />
-                    </View>
-                    <View style={s.noteContent}>
-                      <Text style={s.noteLabel}>{note.label}</Text>
-                      <Text style={s.noteValue}>{note.value}</Text>
-                    </View>
+              <Text style={s.sectionTitle}>{tx('Event Schedule')}</Text>
+              <View style={s.agendaCard}>
+                {details.agenda.map((item: any, i: number) => (
+                  <View key={i} style={[s.agendaRow, i < details.agenda.length-1 && s.noteBorder]}>
+                    <Text style={s.agendaTime}>{item.time}</Text>
+                    <Text style={s.agendaActivity}>{item.activity}</Text>
                   </View>
                 ))}
               </View>
+            </View>
+          )}
+
+          {/* Audience */}
+          {!!details.audience && (
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>{t('whoShouldAttend')}</Text>
+              <View style={s.audienceCard}>
+                <Ionicons name="people-outline" size={22} color={c.gold} />
+                <Text style={s.audienceTxt}>{details.audience}</Text>
+              </View>
+            </View>
+          )}
+
+          {/* How to get there and how to get in. Both are questions asked
+              on the way to a building, so they sit together and above the
+              general notes. */}
+          {(!!details.parking || !!details.venueInstructions) && (
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>{t('gettingThere')}</Text>
+              <View style={s.notesCard}>
+                {!!details.parking && (
+                  <View style={[s.noteRow, !!details.venueInstructions && s.noteBorder]}>
+                    <View style={s.noteIconWrap}>
+                      <Ionicons name="car-outline" size={18} color={c.text} />
+                    </View>
+                    <View style={s.noteContent}>
+                      <Text style={s.noteLabel}>{tx('Parking')}</Text>
+                      <Text style={s.noteValue}>{details.parking}</Text>
+                    </View>
+                  </View>
+                )}
+                {!!details.venueInstructions && (
+                  <View style={s.noteRow}>
+                    <View style={s.noteIconWrap}>
+                      <Ionicons name="enter-outline" size={18} color={c.text} />
+                    </View>
+                    <View style={s.noteContent}>
+                      <Text style={s.noteLabel}>{tx('Venue Instructions')}</Text>
+                      <Text style={s.noteValue}>{details.venueInstructions}</Text>
+                    </View>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
+
+          {/* Notes. The loop here expected {icon,label,value} rows; the
+              store has only ever held the one block of text somebody typed
+              into "Any other information", so the loop could never have
+              drawn it even once it was being read. */}
+          {!!details.notes && (
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>{t('additionalInfo')}</Text>
+              <Text style={s.summaryTxt}>{details.notes}</Text>
             </View>
           )}
 
@@ -987,6 +1048,10 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   audienceCard:{flexDirection:'row',alignItems:'center',gap:12,borderWidth:1,borderColor:c.border,borderRadius:16,padding:16,backgroundColor:c.cardAlt},
   audienceTxt:{fontSize:15,color:c.text,fontWeight:'600',flex:1},
   notesCard:{borderWidth:1,borderColor:c.border,borderRadius:16,overflow:'hidden'},
+  agendaCard:{borderWidth:1,borderColor:c.border,borderRadius:16,overflow:'hidden'},
+  agendaRow:{flexDirection:'row',alignItems:'flex-start',gap:12,paddingHorizontal:16,paddingVertical:13},
+  agendaTime:{fontSize:13,fontWeight:'700',color:c.gold,width:78},
+  agendaActivity:{fontSize:14,color:c.text,flex:1},
   noteRow:{flexDirection:'row',alignItems:'center',paddingHorizontal:16,paddingVertical:14,gap:12},
   noteBorder:{borderBottomWidth:1,borderBottomColor:c.cardAlt},
   noteIconWrap:{width:36,height:36,borderRadius:10,backgroundColor:c.cardAlt,alignItems:'center',justifyContent:'center'},

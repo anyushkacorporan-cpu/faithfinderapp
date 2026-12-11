@@ -209,6 +209,73 @@ test('a My Tickets row says the event, when, where and how it stands', () => {
     'the full ticket is not drawn in the sheet');
 });
 
+test('the event page shows what the organiser typed, not a template', () => {
+  // `details` was a hardcoded object, so every event in the app had the
+  // same What to Expect and the same "All are welcome", and the schedule,
+  // parking, venue instructions and notes were never drawn at all.
+  const src = readFileSync(join(here, '..', '..', 'app', 'event-detail.tsx'), 'utf8');
+  for (const [field, expr] of [
+    ['experience', 'fullEvent?.experience ?? []'],
+    ['speakers', 'fullEvent?.speakers ?? []'],
+    ['audience', "fullEvent?.audience || ''"],
+    ['agenda', 'fullEvent?.agenda ?? []'],
+    ['parking', "fullEvent?.parking || ''"],
+    ['venueInstructions', "fullEvent?.venueInstructions || ''"],
+    ['notes', "fullEvent?.notes || ''"],
+  ] as const) {
+    assert.ok(src.includes(field + ': ' + expr),
+      field + ' is not being read from the event');
+  }
+  // The invented content is gone, not merely overridden.
+  assert.doesNotMatch(src, /\['Worship', 'Teaching', 'Fellowship', 'Prayer'\]/,
+    'the template What to Expect is back');
+  assert.doesNotMatch(src, /audience: 'All are welcome'/,
+    'the template audience is back');
+  // A blank section is hidden rather than filled in with something
+  // plausible: inventing an agenda for somebody else's event is worse than
+  // leaving the question unanswered.
+  assert.match(src, /\{details\.experience\.length > 0 && \(/,
+    'What to Expect still draws when the organiser left it blank');
+  assert.match(src, /\{!!details\.audience && \(/,
+    'Who Should Attend still draws when the organiser left it blank');
+  assert.match(src, /\{details\.agenda\.length > 0 && \(/, 'the schedule has no section');
+  assert.match(src, /\{\(!!details\.parking \|\| !!details\.venueInstructions\) && \(/,
+    'parking and venue instructions have no section');
+  // notes is a string in the store and always has been; the old loop
+  // expected {icon,label,value} rows and could never have drawn it.
+  assert.match(src, /\{!!details\.notes && \(/, 'notes are not drawn');
+  assert.doesNotMatch(src, /details\.notes\.map/, 'notes are still being looped over');
+});
+
+test('every event detail field makes the round trip to the database', () => {
+  // Saving was never the broken half -- but nothing pinned it, and a
+  // column dropped from either direction of the mapping would look exactly
+  // like the display bug this test sits next to.
+  const api = readFileSync(join(here, 'eventsApi.ts'), 'utf8');
+  const sql = readFileSync(join(here, '..', '..', 'supabase', '10_events.sql'), 'utf8');
+  const fields: [string, string][] = [
+    ['speakers', 'speakers'],
+    ['agenda', 'agenda'],
+    ['experience', 'experience'],
+    ['audience', 'audience'],
+    ['venueInstructions', 'venue_instructions'],
+    ['parking', 'parking'],
+    ['notes', 'notes'],
+  ];
+  for (const [prop, column] of fields) {
+    assert.ok(new RegExp('\\b' + column + '\\s*:\\s*e\\.' + prop).test(api),
+      prop + ' is not written to the row');
+    assert.ok(new RegExp('\\b' + prop + '\\s*:\\s*r\\.' + column).test(api),
+      prop + ' is not read back off the row');
+    assert.ok(new RegExp('^\\s*' + column + '\\s', 'm').test(sql),
+      column + ' is not a column in 10_events.sql');
+  }
+  // An edit must not drop the fields the edit screen does not collect.
+  const store = readFileSync(join(here, 'eventsStore.ts'), 'utf8');
+  assert.match(store, /events\.map\(e => e\.id === id \? \{ \.\.\.e, \.\.\.updates \} : e\)/,
+    'updateEvent no longer merges, so editing an event wipes its detail fields');
+});
+
 test('both event screens share one date and time picker', () => {
   // edit-event had two free-text boxes where create-event had wheels, and
   // that asymmetry is what produced an event reading Dec 8 whose stored
