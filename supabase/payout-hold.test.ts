@@ -745,3 +745,49 @@ test('the amount reported back is the one the server sent', () => {
   assert.match(SCREEN, /typeof amount === 'number' \? amount : releasing\.payable/,
     'the success toast quotes the screen’s figure rather than the sent one');
 });
+
+// ── Why every payout read zero ────────────────────────────────────────────
+//
+// Payouts Due showed "$0.00 · 0 tickets" for events that had sold tickets,
+// while the same view queried in the SQL editor returned the right numbers.
+// The SQL editor connects as the database owner and bypasses RLS, which is
+// what hid it.
+//
+// event_payout_amounts is security_invoker (33_payouts.sql), so it counts
+// tickets as whoever asked. tickets_select (10_events.sql) lets you see a
+// ticket if you bought it or you organise the event. An admin reading
+// somebody else's event is neither, so the event row came back and the
+// tickets behind it did not: titles and dates correct, every number zero.
+//
+// Reproduced in a real Postgres before the fix was written -- admin saw
+// gross 0, the organiser saw gross 2.00 -- and again after, where the admin
+// saw 2.00 and a stranger still saw nothing.
+
+const ADMIN_TICKETS = readFileSync(
+  join(here, '50_admin_reads_tickets.sql'), 'utf8');
+
+test('an admin may read tickets, or every payout total is zero', () => {
+  assert.match(ADMIN_TICKETS, /create policy tickets_select_admin on tickets\s+for select using \(is_admin\(\)\)/,
+    'the admin read policy on tickets is gone');
+  // Re-runnable: these files get pasted into the dashboard more than once.
+  assert.match(ADMIN_TICKETS, /drop policy if exists tickets_select_admin on tickets;/,
+    'the policy is not dropped first, so a second run fails');
+});
+
+test('the admin policy is read-only', () => {
+  // Refunds and cancellations go through the payments function, which does
+  // its own checks and records what it did. An admin that could write to
+  // tickets directly would be a second, unaudited way to do the same thing.
+  assert.doesNotMatch(ADMIN_TICKETS, /for (insert|update|delete|all)/i,
+    'the admin policy grants more than select on tickets');
+});
+
+test('the narrower door was taken', () => {
+  // The other fix was to drop security_invoker from event_payout_amounts,
+  // which would have worked and would have shown every caller of that view
+  // every ticket in the system. 19_security_advisor.sql exists because a
+  // view reading as its owner is a hole straight through RLS.
+  const PAYOUTS = sql('33_payouts.sql');
+  assert.match(PAYOUTS, /alter view event_payout_amounts set \(security_invoker = on\);/,
+    'event_payout_amounts no longer reads as the caller');
+});
