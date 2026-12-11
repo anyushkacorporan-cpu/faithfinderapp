@@ -605,10 +605,11 @@ test('it pays out of the organiser’s balance, not the platform’s', () => {
 });
 
 test('two taps cannot send the money twice', () => {
-  assert.match(RELEASE, /'Idempotency-Key': `fourcircle_payout_\$\{eventId\}`/,
+  assert.match(RELEASE, /'Idempotency-Key':\s*`fourcircle_payout_\$\{eventId\}_/,
     'the payout has no idempotency key');
-  // Stripe only keeps a key for 24 hours, so the stored status is the guard
-  // that lasts. Both, or a release a week later pays again.
+  // Stripe only keeps a key for 24 hours, and the key is bucketed by the
+  // hour on top of that, so the stored status is the guard that lasts.
+  // Both, or a release tomorrow pays again.
   assert.match(RELEASE, /due\.status === 'released'/,
     'nothing checks whether this event was already paid');
 });
@@ -684,4 +685,63 @@ test('a non-USD event is refused rather than paid in the wrong currency', () => 
 test('a read that fails is not reported as a permissions problem', () => {
   assert.match(RELEASE, /if \(dueErr\)/,
     'an error reading payouts_due is indistinguishable from "not yours"');
+});
+
+// ── And three the reviewer found after that ───────────────────────────────
+//
+// Two of them broke the safeguards added in the pass above, which is the
+// reason they are worth a test each: the code read as correct, the Stripe
+// call WAS correct, and the path back to the screen was not.
+
+const CONNECT_API = readFileSync(
+  join(here, '..', 'src', 'lib', 'connectApi.ts'), 'utf8');
+
+test('a failing call hands back its body, not just the message', () => {
+  // call() returned `{ error }` alone, so every extra field a failure
+  // carries was unreachable. releasePayout reads `retryable` to tell "the
+  // funds have not settled yet" from a real refusal; with no data it was
+  // always false, and the gentler message could never be shown -- for the
+  // commonest outcome there is.
+  assert.match(CONNECT_API, /return \{ data, error: String\(fromBody\) \}/,
+    'the error branch drops the response body again');
+  assert.match(CONNECT_API, /return \{ data: parsed, error: String\(parsed\.error\) \}/,
+    'the parsed error body is dropped again');
+  assert.match(CONNECT_API, /if \(data\?\.error && !data\?\.stale\) return \{ data, error/,
+    'a 200 carrying an error drops its body again');
+});
+
+test('a payout that was sent but not written down does not read as a refusal', () => {
+  // The client turns any response carrying `error` into a failure. This one
+  // carried both ok and error, so it surfaced as "Stripe refused that
+  // payout" -- the opposite of the truth, above a body saying the money had
+  // gone. The reader's next decision is whether to press the button again.
+  assert.match(RELEASE, /notRecorded: true,[\s\S]{0,400}?warning:/,
+    'the sent-but-unrecorded answer travels as `error` again');
+  const nr = RELEASE.indexOf('notRecorded: true');
+  const seg = RELEASE.slice(nr, nr + 500);
+  assert.doesNotMatch(seg, /\berror:/,
+    'the sent-but-unrecorded answer still carries an `error` field');
+});
+
+test('the idempotency key does not replay a stale failure all day', () => {
+  // Stripe saves the first response under a key whether it succeeded or
+  // FAILED, for 24 hours. A key fixed per event replays this morning's
+  // balance_insufficient all afternoon, long after the funds cleared.
+  assert.match(RELEASE, /Math\.floor\(Date\.now\(\) \/ 3_600_000\)/,
+    'the idempotency key is fixed per event again');
+  assert.doesNotMatch(RELEASE, /'Idempotency-Key':\s*`fourcircle_payout_\$\{eventId\}`/,
+    'the idempotency key has no time component');
+  // The durable guard is still the stored status; the key only has to cover
+  // two requests in flight at once.
+  assert.match(RELEASE, /due\.status === 'released'/,
+    'the only thing stopping a repeat payout is now a 24-hour key');
+});
+
+test('the amount reported back is the one the server sent', () => {
+  const SCREEN = readFileSync(join(here, '..', 'app', 'payouts-due.tsx'), 'utf8');
+  // The screen's `payable` was read when the list loaded. A refund since
+  // then changes what is actually sent -- which is exactly why the amount
+  // is not passed TO the server, so reporting the stale one back undoes it.
+  assert.match(SCREEN, /typeof amount === 'number' \? amount : releasing\.payable/,
+    'the success toast quotes the screen’s figure rather than the sent one');
 });
