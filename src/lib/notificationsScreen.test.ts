@@ -148,3 +148,62 @@ test('Clear all asks before emptying the list', () => {
   // Mark all read is not destructive and keeps acting at once.
   assert.match(src, /onPress=\{markAllRead\}/, 'Mark all read grew a prompt it does not need');
 });
+
+test('rows run to both edges, so the tint and the swipe are not inset bands', () => {
+  // The inset was on the scroll view, so every row's background -- the
+  // unread tint, and the red of a swipe -- stopped 16pt short of both edges
+  // and sat in white gutters.
+  const src = screen();
+  assert.doesNotMatch(src, /<ScrollView[^>]*contentContainerStyle=\{\{paddingHorizontal:16\}\}/,
+    'the inset is back on the scroll view');
+  assert.match(style('notifRow'), /paddingHorizontal:16/,
+    'the row has no inset of its own, so its text runs to the screen edge');
+});
+
+test('every avatar in the column is the same shape', () => {
+  // notifIconWrap was a rounded square while notifAvatar was a circle, so a
+  // notification with no actor was visibly a different kind of thing from
+  // the one above it.
+  const circle = /borderRadius:23/;
+  assert.match(style('notifIconWrap'), circle, 'the actorless icon is not a circle');
+  assert.match(style('notifAvatar'), circle, 'the avatar is not a circle');
+});
+
+test('the type badge is ringed in the colour it actually sits on', () => {
+  // c.bg is not what the row is painted in: in dark mode that put a
+  // #0f0f13 halo on a #1b1b21 row.
+  const badge = style('notifTypeBadge');
+  assert.match(badge, /borderColor:c\.card/, 'the badge ring does not match the row');
+  assert.doesNotMatch(badge, /borderColor:c\.bg/, 'the badge is ringed in the wrong colour again');
+});
+
+test('the avatar sits beside the name, and only the chevron stays centred', () => {
+  assert.match(style('notifRow'), /alignItems:'flex-start'/,
+    'the avatar floats in the middle of a tall row again');
+  assert.match(style('chevron'), /alignSelf:'center'/,
+    'the chevron rides up to the top of the row');
+  assert.match(screen(), /chevron-forward[^\n]*style=\{s\.chevron\}/,
+    'the chevron is not using that style');
+});
+
+test('a long title or body ends in an ellipsis rather than running on', () => {
+  const src = screen();
+  assert.match(src, /s\.notifTitle\} numberOfLines=\{2\}/, 'the title is unbounded');
+  assert.match(src, /s\.notifBody\} numberOfLines=\{2\}/, 'the body is unbounded');
+  // Default ellipsizeMode is tail, which is the "…" she asked for; an
+  // explicit clip here would cut mid-letter instead.
+  assert.doesNotMatch(src, /ellipsizeMode="clip"/, 'text is clipped instead of ellipsised');
+});
+
+test('the row reads avatar, then text, then type tag, then time', () => {
+  const src = screen();
+  const order = ['<NotifActor', 's.notifContent', 's.notifTitle', 's.notifBody',
+                 's.typePill', 's.notifTime', 'chevron-forward'];
+  let at = src.indexOf('<TouchableOpacity style={[s.notifRow');
+  assert.ok(at > 0, 'the row moved');
+  for (const piece of order) {
+    const next = src.indexOf(piece, at);
+    assert.ok(next > at, piece + ' is out of order in the row');
+    at = next;
+  }
+});

@@ -216,7 +216,7 @@ export default function NotificationsScreen() {
           <Text style={s.emptyNotifsTxt}>{t('noNotificationsYet')}</Text>
         </View>
       ) : (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:16}}>
+        <ScrollView showsVerticalScrollIndicator={false}>
           {notifications.map(n => (
             <Swipeable
               key={n.id}
@@ -250,7 +250,7 @@ export default function NotificationsScreen() {
                     <Text style={s.notifTime}>{formatRelativeTime(n.createdAt, n.time)}</Text>
                   </View>
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={c.placeholder} />
+                <Ionicons name="chevron-forward" size={16} color={c.placeholder} style={s.chevron} />
               </TouchableOpacity>
             </Swipeable>
           ))}
@@ -277,7 +277,17 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   // backgroundColor is the whole of the always-visible-Delete bug. The
   // swipe action is laid out behind the row with absoluteFill, so a row
   // with no background of its own is a window onto it.
-  notifRow:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:14,paddingHorizontal:4,
+  /*
+   * alignItems is flex-start, not center: a row with a two-line title and a
+   * two-line body is about 80pt tall, and a centred avatar floated in the
+   * middle of it instead of sitting beside the name it belongs to.
+   *
+   * paddingHorizontal is here rather than on the scroll view, which is
+   * where it used to be. With it on the scroll view, every row's background
+   * -- the unread tint, and the red of a swipe -- stopped 16pt short of
+   * both edges and sat in white gutters instead of running to them.
+   */
+  notifRow:{flexDirection:'row',alignItems:'flex-start',gap:12,paddingVertical:14,paddingHorizontal:16,
     backgroundColor:c.card,borderBottomWidth:1,borderBottomColor:c.cardAlt},
   deleteAction:{backgroundColor:'#ef4444',justifyContent:'center',alignItems:'center',width:80,gap:4},
   deleteActionTxt:{color:'#fff',fontSize:11,fontWeight:'700'},
@@ -293,14 +303,19 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     * delete action behind it.
     */
   notifRowUnread:{backgroundColor:c.isDark?'#312d2c':'#f9f5ee'},
-  notifIconWrap:{width:46,height:46,borderRadius:14,alignItems:'center',justifyContent:'center',flexShrink:0},
+  // A circle, like every other avatar in the column. This was a rounded
+  // square, so a notification with no actor was visibly a different kind
+  // of thing from the one above it for no reason anyone could name.
+  notifIconWrap:{width:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center',flexShrink:0},
   notifAvatarWrap:{width:46,height:46,flexShrink:0},
   notifAvatar:{width:46,height:46,borderRadius:23,overflow:'hidden',alignItems:'center',justifyContent:'center'},
   notifAvatarTxt:{color:'#fff',fontWeight:'700',fontSize:16},
   // Sits on the circle's lower edge, ringed in the screen's own background so
   // it reads as a badge rather than a smudge on the photo.
+  // Ringed in the row's own colour. It was c.bg, which is not what the row
+  // is painted in: in dark mode that put a #0f0f13 halo on a #1b1b21 row.
   notifTypeBadge:{position:'absolute',right:-2,bottom:-2,width:20,height:20,borderRadius:10,
-    alignItems:'center',justifyContent:'center',borderWidth:2,borderColor:c.bg},
+    alignItems:'center',justifyContent:'center',borderWidth:2,borderColor:c.card},
   notifContent:{flex:1},
   notifTopRow:{flexDirection:'row',alignItems:'center',gap:6,marginBottom:3},
   notifTitle:{fontSize:14,fontWeight:'700',color:c.text,flex:1},
@@ -312,4 +327,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   // Never the thing that gives way. The Spanish type labels run long and
   // this is the half somebody actually reads.
   notifTime:{fontSize:11,color:c.textMuted,flexShrink:0,marginLeft:8},
+  // The one thing in the row that still wants to be in the middle of it.
+  chevron:{alignSelf:'center'},
 });
