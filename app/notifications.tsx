@@ -1,10 +1,14 @@
 import { useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, Dimensions } from 'react-native';
 import { formatRelativeTime } from '../src/lib/postsStore';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 // Gesture Handler 3 dropped the old Swipeable. ReanimatedSwipeable is the
 // replacement and takes the same props this screen uses.
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import {
+  useSharedValue, useAnimatedReaction, runOnJS,
+} from 'react-native-reanimated';
+import type { SharedValue } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -71,6 +75,56 @@ function NotifActor({ n }: { n: any }) {
   );
 }
 
+/**
+ * How far a row has to be dragged before letting go deletes it outright.
+ *
+ * Half the screen, capped, which is about where Mail and Messages act. Well
+ * clear of the 80pt the button itself occupies, so revealing the button and
+ * deleting cannot be confused for one another.
+ */
+const FULL_SWIPE = Math.min(220, Dimensions.get('window').width * 0.5);
+
+/**
+ * Delete, behind the row.
+ *
+ * It was always on screen. ReanimatedSwipeable lays its action container out
+ * with StyleSheet.absoluteFill, so the action sits BEHIND the row and is
+ * hidden only because the row covers it -- and s.notifRow set no background
+ * colour at all, so the row was transparent and the red button showed
+ * through it permanently, with "49 minutes ago" printed on top of the word
+ * Delete. The fix is the opaque row below; nothing here was wrong.
+ *
+ * Carrying on past the button deletes without the second tap, which is the
+ * behaviour the swipe already implies.
+ */
+function DeleteAction({ translation, onDelete, label, rowStyle, txtStyle }: {
+  translation: SharedValue<number>;
+  onDelete: () => void;
+  label: string;
+  rowStyle: any;
+  txtStyle: any;
+}) {
+  // Once only. The reaction fires on every frame of the drag, and the row is
+  // still on screen for the frame or two before the list redraws without it.
+  const fired = useSharedValue(false);
+  useAnimatedReaction(
+    () => translation.value,
+    v => {
+      'worklet';
+      if (!fired.value && v < -FULL_SWIPE) {
+        fired.value = true;
+        runOnJS(onDelete)();
+      }
+    },
+  );
+  return (
+    <TouchableOpacity style={rowStyle} onPress={onDelete}>
+      <Ionicons name="trash-outline" size={22} color="#fff" />
+      <Text style={txtStyle}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 export default function NotificationsScreen() {
   const c = useThemeColors();
   const s = makeStyles(c);
@@ -131,14 +185,14 @@ export default function NotificationsScreen() {
               key={n.id}
               friction={2}
               rightThreshold={40}
-              renderRightActions={() => (
-                <TouchableOpacity
-                  style={s.deleteAction}
-                  onPress={() => clearNotification(n.id)}
-                >
-                  <Ionicons name="trash-outline" size={22} color="#fff" />
-                  <Text style={s.deleteActionTxt}>{t('delete')}</Text>
-                </TouchableOpacity>
+              renderRightActions={(_progress, translation) => (
+                <DeleteAction
+                  translation={translation}
+                  onDelete={() => clearNotification(n.id)}
+                  label={t('delete')}
+                  rowStyle={s.deleteAction}
+                  txtStyle={s.deleteActionTxt}
+                />
               )}
             >
               <TouchableOpacity style={[s.notifRow, !n.read && s.notifRowUnread]} onPress={() => handleNotifTap(n)} activeOpacity={0.75}>
@@ -154,7 +208,7 @@ export default function NotificationsScreen() {
                   <Text style={s.notifBody} numberOfLines={2}>{n.body}</Text>
                   <View style={s.notifBottomRow}>
                     <View style={[s.typePill, { backgroundColor: n.color + '18' }]}>
-                      <Text style={[s.typePillTxt, { color: n.color }]}>{t(TYPE_KEYS[n.type] as any)}</Text>
+                      <Text style={[s.typePillTxt, { color: n.color }]} numberOfLines={1}>{t(TYPE_KEYS[n.type] as any)}</Text>
                     </View>
                     <Text style={s.notifTime}>{formatRelativeTime(n.createdAt, n.time)}</Text>
                   </View>
@@ -183,10 +237,16 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   clearAllTxt:{fontSize:11,fontWeight:'600',color:c.red},
   emptyNotifs:{flex:1,alignItems:'center',justifyContent:'center',gap:10,paddingBottom:100},
   emptyNotifsTxt:{fontSize:14,color:c.textMuted,fontWeight:'600'},
-  notifRow:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:14,borderBottomWidth:1,borderBottomColor:c.cardAlt},
+  // backgroundColor is the whole of the always-visible-Delete bug. The
+  // swipe action is laid out behind the row with absoluteFill, so a row
+  // with no background of its own is a window onto it.
+  notifRow:{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:14,paddingHorizontal:4,
+    backgroundColor:c.card,borderBottomWidth:1,borderBottomColor:c.cardAlt},
   deleteAction:{backgroundColor:'#ef4444',justifyContent:'center',alignItems:'center',width:80,gap:4},
   deleteActionTxt:{color:'#fff',fontSize:11,fontWeight:'700'},
-  notifRowUnread:{backgroundColor:'rgba(201,169,110,0.04)'},
+  // The same gold wash as before, but mixed down rather than laid over:
+  // 4% of anything is a window too, and this one has to cover the button.
+  notifRowUnread:{backgroundColor:c.isDark?'#222125':'#fdfcf9'},
   notifIconWrap:{width:46,height:46,borderRadius:14,alignItems:'center',justifyContent:'center',flexShrink:0},
   notifAvatarWrap:{width:46,height:46,flexShrink:0},
   notifAvatar:{width:46,height:46,borderRadius:23,overflow:'hidden',alignItems:'center',justifyContent:'center'},
@@ -201,7 +261,9 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   unreadDot:{width:8,height:8,borderRadius:4,backgroundColor:c.gold,flexShrink:0},
   notifBody:{fontSize:13,color:c.textSecondary,lineHeight:18,marginBottom:6},
   notifBottomRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
-  typePill:{borderRadius:100,paddingHorizontal:8,paddingVertical:3},
+  typePill:{borderRadius:100,paddingHorizontal:8,paddingVertical:3,flexShrink:1},
   typePillTxt:{fontSize:10,fontWeight:'700'},
-  notifTime:{fontSize:11,color:c.textMuted},
+  // Never the thing that gives way. The Spanish type labels run long and
+  // this is the half somebody actually reads.
+  notifTime:{fontSize:11,color:c.textMuted,flexShrink:0,marginLeft:8},
 });
