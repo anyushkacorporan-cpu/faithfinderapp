@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Share, Alert, Modal, TextInput, ImageBackground, Image } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Share, Alert, Modal, TextInput, Image } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -25,6 +25,7 @@ import { RefundPolicyNote } from '../src/components/RefundPolicyNote';
 import { useToast } from '../src/components/Toast';
 import { hideEvent } from '../src/lib/hiddenStore';
 import { submitReport } from '../src/lib/moderationApi';
+import { CroppedImage } from '../src/components/CroppedImage';
 export default function EventDetailScreen() {
   const c = useThemeColors();
   const s = makeStyles(c);
@@ -343,8 +344,8 @@ export default function EventDetailScreen() {
         {/* Banner */}
         {fullEvent?.bannerImage ? (
           <TouchableOpacity activeOpacity={0.95} onPress={() => setShowFullPhoto(true)} style={s.banner}>
-          <ImageBackground source={{uri: fullEvent.bannerImage}} style={{flex:1}} resizeMode="cover">
-          </ImageBackground>
+          <CroppedImage uri={fullEvent.bannerImage} crop={fullEvent.bannerCrop} style={{flex:1}}>
+          </CroppedImage>
           </TouchableOpacity>
         ) : (
           <LinearGradient colors={fullEvent?.bannerColor || details.bannerColor} style={s.banner} start={{x:0,y:0}} end={{x:1,y:1}}>

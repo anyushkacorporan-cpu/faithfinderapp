@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import type { PhotoCrop } from './photoCrop';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as api from './eventsApi';
 import { hasEnded } from './eventTime';
@@ -91,6 +92,15 @@ export type AppEvent = {
   capacity?: number;
   currency?: Currency;
   bannerImage?: string;
+  /**
+   * Which part of bannerImage to show, chosen in PhotoCropper.
+   *
+   * Undefined on every event made before the cropper existed, and on
+   * any banner whose owner skipped it; those draw cover-fitted the way
+   * they always did. Stored rather than burned into the file because
+   * re-encoding needs expo-image-manipulator, a native module.
+   */
+  bannerCrop?: PhotoCrop;
   venueLayoutImage?: string;
   bannerColor: [string, string];
   speakers: Speaker[];

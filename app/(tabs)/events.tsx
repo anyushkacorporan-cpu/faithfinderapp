@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Modal, Share, ImageBackground } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Modal, Share } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,6 +19,7 @@ import { stateCode, eventStateCode } from '../../src/lib/filters';
 import { isEventHidden, useHiddenEvents } from '../../src/lib/hiddenStore';
 
 import { KeyboardScreen, KEYBOARD_SCROLL_PROPS } from '../../src/components/KeyboardScreen';
+import { CroppedImage } from '../../src/components/CroppedImage';
 const TABS = ['List', 'Attending', 'Saved'];
 const GRADIENTS: Record<string,[string,string]> = {
   Conference:['#1a1a2e','#2d2240'],
@@ -318,11 +319,11 @@ export default function EventsScreen() {
               return (
                 <TouchableOpacity key={'nb-'+event.id} style={s.card} activeOpacity={0.92} onPress={() => router.push({pathname:'/event-detail',params:{id:event.id,title:event.title,date:event.date,location:event.location,type:event.type,price:event.price,organizer:event.organizer||'',description:event.description||event.summary||''}})}>
                   {event.bannerImage ? (
-                    <ImageBackground source={{uri: event.bannerImage}} style={s.cardBanner} resizeMode="cover">
+                    <CroppedImage uri={event.bannerImage} crop={event.bannerCrop} style={s.cardBanner}>
                     <View style={{position:'absolute',top:12,right:12,backgroundColor:c.green,borderRadius:6,paddingHorizontal:10,paddingVertical:4}}>
                       <Text style={{color:'#fff',fontSize:11,fontWeight:'700',letterSpacing:0.5}}>{t('nearbyBadge')}</Text>
                     </View>
-                    </ImageBackground>
+                    </CroppedImage>
                   ) : (
                     <LinearGradient colors={gradient} style={s.cardBanner} start={{x:0,y:0}} end={{x:1,y:1}}>
                     <View style={{position:'absolute',top:12,right:12,backgroundColor:c.green,borderRadius:6,paddingHorizontal:10,paddingVertical:4}}>
@@ -426,13 +427,13 @@ export default function EventsScreen() {
               })}
             >
               {event.bannerImage ? (
-                <ImageBackground source={{uri: event.bannerImage}} style={s.cardBanner} resizeMode="cover">
+                <CroppedImage uri={event.bannerImage} crop={event.bannerCrop} style={s.cardBanner}>
                 {nearbyEvents.some((ne) => ne.id === event.id) && (
                 <View style={{position:'absolute',top:12,right:12,backgroundColor:c.green,borderRadius:6,paddingHorizontal:10,paddingVertical:4}}>
                     <Text style={{color:'#fff',fontSize:11,fontWeight:'700',letterSpacing:0.5}}>{t('nearbyBadge')}</Text>
                   </View>
                 )}
-                </ImageBackground>
+                </CroppedImage>
               ) : (
                 <LinearGradient colors={gradient} style={s.cardBanner} start={{x:0,y:0}} end={{x:1,y:1}}>
                 {nearbyEvents.some((ne) => ne.id === event.id) && (
