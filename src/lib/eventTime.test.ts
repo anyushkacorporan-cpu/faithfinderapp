@@ -490,3 +490,18 @@ test('an event with no dates stays visible rather than disappearing', () => {
   assert.equal(tabForEvent({ status: 'upcoming' }, NOW), 'Upcoming');
   assert.equal(hasStarted({ startsAt: undefined }, NOW), false);
 });
+
+test('no profile screen shows a Faith Gallery any more', () => {
+  // It went from a person's own profile tab and from Edit Profile first,
+  // which left user-profile.tsx -- the page you get when you tap somebody
+  // else's name -- as the only place it still appeared, showing photos
+  // their owner could no longer see or manage on their own profile.
+  for (const file of ['user-profile.tsx', 'edit-profile.tsx',
+                      join('(tabs)', 'profile.tsx')]) {
+    const src = readFileSync(join(here, '..', '..', 'app', file), 'utf8');
+    assert.doesNotMatch(src, /t\('faithGallery'\)/,
+      file + ' still draws a Faith Gallery heading');
+    assert.doesNotMatch(src, /showAllGallery/,
+      file + ' still has the gallery see-more toggle');
+  }
+});

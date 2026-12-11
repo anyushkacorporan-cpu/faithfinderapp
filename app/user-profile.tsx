@@ -98,7 +98,6 @@ export default function OtherUserProfileScreen() {
   const combinedGalleryPhotos = [...new Set([...galleryPhotos, ...ownGallery])];
   const galleryItems = combinedGalleryPhotos.map(uri => ({ uri, post: userPosts.find(p => p.image === uri) || null }));
 
-  const [showAllGallery, setShowAllGallery] = useState(false);
   // Separate from the gallery's viewer below. That one pages through a list by
   // index; this shows one picture and closes. Sharing it would mean feeding a
   // profile photo into an array it does not belong to.
@@ -232,39 +231,16 @@ export default function OtherUserProfileScreen() {
           )}
         </View>
 
-        {/* Faith Gallery */}
-        {combinedGalleryPhotos.length > 0 && (
-          <>
-            <View style={s.divider} />
-            <View style={s.section}>
-              <View style={s.sectionHdr}>
-                <View style={{flexDirection:'row',alignItems:'center'}}>
-                  <Ionicons name="images-outline" size={16} color={c.text} style={{marginRight:6}} />
-                  <Text style={s.sectionTitle}>{t('faithGallery')}</Text>
-                </View>
-              </View>
-              <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
-                {(showAllGallery ? combinedGalleryPhotos : combinedGalleryPhotos.slice(0, 3)).map((uri: string) => {
-                  const thumbSize = (Dimensions.get('window').width - 32 - 6 * 3) / 4;
-                  const fullIndex = combinedGalleryPhotos.indexOf(uri);
-                  return (
-                    <TouchableOpacity key={uri} onPress={() => { setPhotoViewerIndex(fullIndex); setPhotoViewerVisible(true); }} activeOpacity={0.85}>
-                      <Image source={{uri}} style={{width:thumbSize,height:thumbSize,borderRadius:8,backgroundColor:c.cardAlt}} resizeMode="cover" />
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              {combinedGalleryPhotos.length > 3 && (
-                <TouchableOpacity onPress={() => setShowAllGallery(!showAllGallery)} style={{marginTop:10,alignSelf:'flex-start'}}>
-                  <Text style={{fontSize:13,fontWeight:'600',color:c.gold}}>
-                    {showAllGallery ? t('showLess') : `${t('seeMore')} (${combinedGalleryPhotos.length - 3})`}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-            <View style={s.divider} />
-          </>
-        )}
+        {/* The Faith Gallery was here. It went from a person's own profile
+            tab and from Edit Profile first, which left this one -- the page
+            you get when you tap somebody else's name -- as the only place it
+            still appeared, showing photos their owner could no longer see or
+            manage on their own profile.
+
+            The viewer below and the galleryPhotos it reads are left
+            standing, on the same reasoning as in (tabs)/profile.tsx: they
+            cost nothing while nothing opens them, and the photos themselves
+            are untouched in the store either way. */}
 
         <Modal visible={photoViewerVisible} transparent animationType="fade" onRequestClose={() => setPhotoViewerVisible(false)}>
           <View style={{flex:1,backgroundColor:'#000'}}>
