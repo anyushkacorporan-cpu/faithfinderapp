@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../src/lib/constants';
 import { useTranslation } from '../src/lib/i18n';
-import { setUser } from '../src/lib/userStore';
+import { setUser, beginSession } from '../src/lib/userStore';
 import { signIn, hasDatabase, databaseProblem } from '../src/lib/auth';
 import { syncProfileAfterSignIn } from '../src/lib/profileSync';
 import { getAuthUser } from '../src/lib/auth';
@@ -46,7 +46,11 @@ export default function LoginScreen() {
 
     const u = getAuthUser();
     if (u) {
-      setUser({ id: u.id, email: u.email });
+      // beginSession, not setUser. setUser merges, so signing in as a
+      // second account on this phone kept the first account's name,
+      // bio and profile photo -- which is how a church came to post
+      // under somebody else's picture.
+      beginSession(u.id, u.email);
       await syncProfileAfterSignIn(u.id);
     }
     setBusy(false);

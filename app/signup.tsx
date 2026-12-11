@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../src/lib/constants';
 import { useTranslation } from '../src/lib/i18n';
-import { setUser } from '../src/lib/userStore';
+import { setUser, beginSession } from '../src/lib/userStore';
 import { signUp, getAuthUser, hasDatabase, databaseProblem } from '../src/lib/auth';
 import { syncProfileAfterSignIn } from '../src/lib/profileSync';
 import Logo from '../src/components/Logo';
@@ -76,8 +76,15 @@ export default function SignupScreen() {
     }
 
     const u = getAuthUser();
-    setUser({ ...local, id: u?.id });
-    if (u) await syncProfileAfterSignIn(u.id);
+    // The form's own answers first, then take up the account. A brand
+    // new account is never a switch away from another one, so
+    // beginSession keeps what was just typed in -- which is exactly
+    // what syncProfileAfterSignIn then migrates to the server.
+    setUser(local);
+    if (u) {
+      beginSession(u.id, u.email || undefined);
+      await syncProfileAfterSignIn(u.id);
+    }
     setCreating(false);
 
     if (accountType === 'church') {

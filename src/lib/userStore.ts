@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { newId } from './ids';
+import { recordForSession } from './sessionRecord';
 
 const USER_KEY = 'fourcircle_user_v1';
 
@@ -60,6 +61,16 @@ export type User = {
    * has ever been made.
    */
   verificationStatus?: 'pending' | 'approved' | 'rejected';
+  /**
+   * The account id this record was last signed in as.
+   *
+   * Absent means nobody has ever signed in on this device, which is a
+   * different thing from being signed in as somebody -- and the difference
+   * is the whole of beginSession below. `id` cannot answer it: newId()
+   * issues real UUIDs, so an id minted here before signing up is
+   * indistinguishable from one the server issued.
+   */
+  signedInAs?: string;
 };
 
 let user: User = { id: newId(), createdAt: new Date().toISOString() };
@@ -104,7 +115,37 @@ export function setUser(updates: Partial<User>) {
   notify();
 }
 
+/**
+ * Take up a signed-in account, replacing the previous one.
+ *
+ * Sign-in used to be setUser({ id, email }), and setUser merges -- so
+ * signing in as a second account on the same phone kept the FIRST account's
+ * name, bio, profile photo and cover photo. Everything but the id and the
+ * email belonged to somebody else.
+ *
+ * It showed up as a church posting under another account's picture. It was
+ * worse than that: syncProfileAfterSignIn treats a filled-in local profile
+ * beside a blank server row as "this device had a profile before it had an
+ * account" and uploads it, so the previous account's photo and bio were
+ * written onto the new account's row on the server and stayed there.
+ *
+ * A reset is only right when this record already belongs to a DIFFERENT
+ * account. On a device that has never signed in, the local profile is
+ * genuinely this person's -- written before they signed up -- and is what
+ * that migration is for, so it is kept.
+ */
+export function beginSession(id: string, email?: string) {
+  // The decision itself is in sessionRecord.ts, tested on its own: this
+  // module cannot be loaded outside the app, and merging two people's
+  // identities is not something to leave unexercised.
+  user = recordForSession(user, id, email, () => new Date().toISOString()) as User;
+  persist();
+  notify();
+}
+
 export async function signOut() {
+  // signedInAs goes with it. Left behind, the next sign-in as the same
+  // account would skip the reset and resurrect whatever this one left.
   user = { id: newId() };
   try { await AsyncStorage.removeItem(USER_KEY); } catch {}
   notify();
