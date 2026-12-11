@@ -647,10 +647,11 @@ const translations: Record<string, Record<Lang, string>> = {
   onHold: { English: 'On hold', Español: 'En espera' },
   notYetDue: { English: 'Not yet due', Español: 'Aún no vencen' },
   alreadyReleased: { English: 'Released', Español: 'Liberados' },
-  markReleased: { English: 'Mark released', Español: 'Marcar liberado' },
-  markReleasedNote: {
-    English: 'Paste the Stripe payout ID so this record points at the real transfer.',
-    Español: 'Pega el ID de pago de Stripe para que este registro apunte a la transferencia real.' },
+  // Was 'Mark released', which described the old behaviour precisely: it
+  // recorded that somebody had sent the money by hand in Stripe. The button
+  // sends it now, and a label that says "mark" on the control that moves
+  // somebody's money is the wrong word in the wrong place.
+  markReleased: { English: 'Pay the organiser', Español: 'Pagar al organizador' },
   releasedOn: { English: 'Released', Español: 'Liberado el' },
   hold: { English: 'Hold', Español: 'Retener' },
   unhold: { English: 'Release hold', Español: 'Quitar retención' },
