@@ -22,7 +22,6 @@ import { useTranslation } from '../src/lib/i18n';
 import { KeyboardScreen, KEYBOARD_SCROLL_PROPS } from '../src/components/KeyboardScreen';
 import { useConfirm } from '../src/components/Confirm';
 import { RefundPolicyNote } from '../src/components/RefundPolicyNote';
-import { priceBreakdown } from '../src/lib/ticketPricing';
 import { useToast } from '../src/components/Toast';
 import { hideEvent } from '../src/lib/hiddenStore';
 import { submitReport } from '../src/lib/moderationApi';
@@ -46,10 +45,6 @@ export default function EventDetailScreen() {
   const [showFullPhoto, setShowFullPhoto] = useState(false);
   const [showReport, setShowReport] = useState(false);
 
-  // One ticket, fees included, from the same file checkout prices with.
-  const oneTicketTotal = fullEvent?.isPaid
-    ? priceBreakdown(fullEvent.ticketPrice, 1).total
-    : 0;
   // Read through the store rather than snapshotted at mount. Registering
   // happens on the checkout screen, which is pushed over this one — this screen
   // never unmounts, so a useState initialiser runs once and then says "not
@@ -300,6 +295,33 @@ export default function EventDetailScreen() {
   return (
     <>
     <SafeAreaView style={s.root} edges={['top']}>
+      {/* Above the photo, not on it.
+          These three sat inside the banner as white icons over whatever the
+          organiser had uploaded -- unreadable on a pale photo, and covering
+          the part of the image people most want to see. A bar of its own
+          costs 46pt and owes nothing to what is behind it. */}
+      <View style={s.topBar}>
+        <TouchableOpacity style={s.topBarBtn} onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={20} color={c.text} />
+        </TouchableOpacity>
+        <View style={s.topBarRight}>
+          <TouchableOpacity style={s.topBarBtn} onPress={() => toggleSaveEvent(params.id || '')}>
+            <Ionicons name={saved ? 'heart' : 'heart-outline'} size={21} color={saved ? c.red : c.text} />
+          </TouchableOpacity>
+          <TouchableOpacity style={s.topBarBtn} onPress={handleShare}>
+            <Ionicons name="share-social-outline" size={21} color={c.text} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={s.topBarBtn}
+            onPress={() => setShowReport(true)}
+            accessibilityRole="button"
+            accessibilityLabel={t('reportEvent')}
+          >
+            <Ionicons name="ellipsis-horizontal" size={21} color={c.text} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
       <ScrollView
             {...KEYBOARD_SCROLL_PROPS} showsVerticalScrollIndicator={false}>
 
@@ -307,52 +329,10 @@ export default function EventDetailScreen() {
         {fullEvent?.bannerImage ? (
           <TouchableOpacity activeOpacity={0.95} onPress={() => setShowFullPhoto(true)} style={s.banner}>
           <ImageBackground source={{uri: fullEvent.bannerImage}} style={{flex:1}} resizeMode="cover">
-            <View style={s.bannerTop}>
-              <TouchableOpacity style={s.backBtn} onPress={() => router.back()}>
-                <Ionicons name="arrow-back" size={20} color={c.onPrimary} />
-              </TouchableOpacity>
-              <View style={s.bannerTopRight}>
-                <TouchableOpacity style={s.bannerIconBtn} onPress={() => toggleSaveEvent(params.id || '')}>
-                  <Ionicons name={saved ? 'heart' : 'heart-outline'} size={22} color={saved ? c.red : c.white} />
-                </TouchableOpacity>
-                <TouchableOpacity style={s.bannerIconBtn} onPress={handleShare}>
-                  <Ionicons name="share-social-outline" size={22} color={c.onPrimary} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={s.bannerIconBtn}
-                  onPress={() => setShowReport(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('reportEvent')}
-                >
-                  <Ionicons name="ellipsis-horizontal" size={22} color={c.onPrimary} />
-                </TouchableOpacity>
-              </View>
-            </View>
           </ImageBackground>
           </TouchableOpacity>
         ) : (
           <LinearGradient colors={fullEvent?.bannerColor || details.bannerColor} style={s.banner} start={{x:0,y:0}} end={{x:1,y:1}}>
-            <View style={s.bannerTop}>
-              <TouchableOpacity style={s.backBtn} onPress={() => router.back()}>
-                <Ionicons name="arrow-back" size={20} color={c.onPrimary} />
-              </TouchableOpacity>
-              <View style={s.bannerTopRight}>
-                <TouchableOpacity style={s.bannerIconBtn} onPress={() => toggleSaveEvent(params.id || '')}>
-                  <Ionicons name={saved ? 'heart' : 'heart-outline'} size={22} color={saved ? c.red : c.white} />
-                </TouchableOpacity>
-                <TouchableOpacity style={s.bannerIconBtn} onPress={handleShare}>
-                  <Ionicons name="share-social-outline" size={22} color={c.onPrimary} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={s.bannerIconBtn}
-                  onPress={() => setShowReport(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('reportEvent')}
-                >
-                  <Ionicons name="ellipsis-horizontal" size={22} color={c.onPrimary} />
-                </TouchableOpacity>
-              </View>
-            </View>
           </LinearGradient>
         )}
 
@@ -363,18 +343,15 @@ export default function EventDetailScreen() {
             {(fullEvent?.price || params.price) === 'Free'
               ? <View style={s.freePill}><Text style={s.freePillTxt}>{t('freeAdmission')}</Text></View>
               : (
-                /* The whole amount for one ticket, not the ticket price on
-                   its own. Somebody deciding whether to come should be
-                   deciding against the number their card will be charged;
-                   finding a different one at checkout is how a fee stops
-                   feeling disclosed and starts feeling sprung. */
+                /* The ticket price, and nothing else.
+                   This read "$2.00 · $3.24 total with fees", on the reasoning
+                   that somebody deciding whether to come should see the
+                   number their card will be charged. The owner's call is
+                   that a price tag is a price, which is what every other
+                   ticketing site shows; the fees and the total are itemised
+                   at checkout, before anybody pays. */
                 <View style={s.pricePill}>
-                  <Text style={s.pricePillTxt}>
-                    {(fullEvent?.price || params.price)}
-                    {oneTicketTotal > 0
-                      ? ` · $${oneTicketTotal.toFixed(2)} ${t('totalWithFees').toLowerCase()}`
-                      : ''}
-                  </Text>
+                  <Text style={s.pricePillTxt}>{(fullEvent?.price || params.price)}</Text>
                 </View>
               )
             }
@@ -971,10 +948,10 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     borderWidth:1,borderColor:c.border,backgroundColor:c.cardAlt},
   // No height: the aspect ratio is measured from the photo and passed in.
   venueMapImg:{width:'100%'},
-  bannerTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
-  backBtn:{width:38,height:38,borderRadius:19,backgroundColor:'rgba(0,0,0,0.3)',alignItems:'center',justifyContent:'center'},
-  bannerTopRight:{flexDirection:'row',gap:8},
-  bannerIconBtn:{width:38,height:38,borderRadius:19,backgroundColor:'rgba(0,0,0,0.3)',alignItems:'center',justifyContent:'center'},
+  topBar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',
+    paddingHorizontal:10,paddingVertical:4,backgroundColor:c.bg},
+  topBarRight:{flexDirection:'row',alignItems:'center',gap:2},
+  topBarBtn:{width:40,height:40,borderRadius:20,alignItems:'center',justifyContent:'center'},
   bannerBottom:{gap:8},
   typePill:{alignSelf:'flex-start',backgroundColor:c.primary,borderRadius:100,paddingHorizontal:12,paddingVertical:5},
   typePillTxt:{color:c.onPrimary,fontSize:12,fontWeight:'700'},
