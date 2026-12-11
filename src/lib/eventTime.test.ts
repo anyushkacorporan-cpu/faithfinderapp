@@ -505,3 +505,21 @@ test('no profile screen shows a Faith Gallery any more', () => {
       file + ' still has the gallery see-more toggle');
   }
 });
+
+test('a reshared post is a white card, not a dark panel', () => {
+  // repostCard was filled with cardAlt -- a grey inset in light mode and a
+  // genuinely dark panel in dark mode -- so a quoted repost was a block of
+  // shadow in the middle of the feed, with the event and church cards
+  // nested inside it already drawn on c.card.
+  const src = readFileSync(join(here, '..', 'components', 'PostCard.tsx'), 'utf8');
+  const style = src.split('\n').find(l => l.includes('repostCard:{'));
+  assert.ok(style, 'the repostCard style is gone');
+  assert.match(style!, /backgroundColor:c\.card\}/,
+    'the quoted repost is not on the card surface');
+  assert.doesNotMatch(style!, /backgroundColor:c\.cardAlt/,
+    'the quoted repost is filled again');
+  // With no fill the outline is all that marks the quote out, and c.border
+  // is too faint in light mode to carry it alone.
+  assert.match(style!, /borderColor:c\.isDark\?c\.border:'#ECE8E0'/,
+    'the quoted repost has no visible outline in light mode');
+});
