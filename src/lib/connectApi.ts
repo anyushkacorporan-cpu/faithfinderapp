@@ -97,6 +97,39 @@ export async function fetchPayoutStatus(): Promise<{ status: PayoutStatus; error
   };
 }
 
+/**
+ * Send an organiser the money an event earned them.
+ *
+ * Owner-only, and enforced on the server: the function reads `payouts_due`,
+ * which ends in `where is_admin()`, so for anybody else there is simply
+ * nothing there to release.
+ *
+ * The amount is NOT passed from here. Whatever this screen is showing could
+ * be stale or tampered with, and the one number that may move money is the
+ * one the server works out for itself.
+ *
+ * `retryable` marks the ordinary case where Stripe has not finished holding
+ * the funds yet -- worth saying differently from a real refusal, because
+ * the answer is "come back in a day", not "something is broken".
+ */
+export async function releasePayout(eventId: string): Promise<{
+  ok?: true;
+  payoutId?: string;
+  amount?: number;
+  alreadyReleased?: boolean;
+  retryable?: boolean;
+  error?: string;
+}> {
+  const { data, error } = await call({ action: 'payout_release', eventId });
+  if (error) return { error, retryable: data?.retryable === true };
+  return {
+    ok: true,
+    payoutId: data?.payoutId ? String(data.payoutId) : undefined,
+    amount: typeof data?.amount === 'number' ? data.amount : undefined,
+    alreadyReleased: data?.alreadyReleased === true,
+  };
+}
+
 /** Stripe's own words for what it is waiting on, in plainer ones. */
 export function describeRequirement(key: string): string {
   const plain: Record<string, string> = {

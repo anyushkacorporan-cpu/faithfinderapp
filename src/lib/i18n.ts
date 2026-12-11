@@ -836,6 +836,16 @@ const translations: Record<string, Record<Lang, string>> = {
   tk16: { English: 'Starts', Español: 'Comienza' },
   tk17: { English: 'e.g. 5:00 PM', Español: 'p. ej. 5:00 PM' },
   tk18: { English: 'That end is before the start', Español: 'Esa hora de fin es anterior al inicio' },
+  // Releasing an organiser's payout, on the owner's Payouts Due screen.
+  tk20: { English: 'Send the money', Español: 'Enviar el dinero' },
+  tk21: { English: 'Payout sent', Español: 'Pago enviado' },
+  tk22: { English: 'Already sent', Español: 'Ya se envió' },
+  tk23: { English: 'Not cleared yet', Español: 'Aún no está disponible' },
+  tk24: { English: 'Stripe refused that payout', Español: 'Stripe rechazó ese pago' },
+  tk25: {
+    English: 'This sends the money to the organiser\u2019s bank now. It cannot be undone from here.',
+    Español: 'Esto envía el dinero al banco del organizador ahora. No se puede deshacer desde aquí.',
+  },
   tk19: {
     English: 'Pick a finishing time later than the one the event begins.',
     Español: 'Elige una hora de fin posterior a la hora en que comienza el evento.',
