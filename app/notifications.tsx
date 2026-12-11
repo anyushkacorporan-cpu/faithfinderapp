@@ -38,11 +38,14 @@ const TYPE_KEYS: Record<string, string> = {
  * The type icon survives as a badge. It is how the list stays scannable, and
  * losing it to gain the photo would be a trade, not an improvement.
  *
- * Deliberately not tappable. The row already has one action — open what the
- * notification is about — and a second target inside it makes which one fired
- * a matter of where a thumb landed.
+ * Tappable, as of the round that fixed where the rows lead. It was not,
+ * deliberately: the row has one action and a second target inside it makes
+ * which one fired a matter of where a thumb landed. But the two destinations
+ * are not interchangeable -- a like leads to the post, and the only way to
+ * reach the person who liked it was to find them by hand -- and a photo is
+ * the one part of a row people already expect to be a person's.
  */
-function NotifActor({ n }: { n: any }) {
+function NotifActor({ n, onPress }: { n: any; onPress: () => void }) {
   const c = useThemeColors();
   const s = makeStyles(c);
   const profile = useProfile(n.actorId || undefined, n.actorName || undefined);
@@ -62,7 +65,13 @@ function NotifActor({ n }: { n: any }) {
     .map((w: string) => w[0]).join('').toUpperCase();
 
   return (
-    <View style={s.notifAvatarWrap}>
+    <TouchableOpacity
+      style={s.notifAvatarWrap}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={n.actorName}
+    >
       <View style={[s.notifAvatar, !photo && { backgroundColor: profile?.color || n.color }]}>
         {photo
           ? <Image source={{ uri: photo }} style={{ width: '100%', height: '100%' }} />
@@ -71,7 +80,7 @@ function NotifActor({ n }: { n: any }) {
       <View style={[s.notifTypeBadge, { backgroundColor: n.color }]}>
         <Ionicons name={n.icon as any} size={10} color="#fff" />
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -136,6 +145,23 @@ export default function NotificationsScreen() {
   // bell. Pull again on the way in so it is current when it is actually read.
   useEffect(() => { void syncNotificationsFromServer(); }, []);
 
+  /**
+   * Open whoever the notification is from.
+   *
+   * Separate from the row's own destination on purpose: a like leads to the
+   * post, and before this there was no way at all to reach the person who
+   * liked it. Marks read too -- the notification has been dealt with either
+   * way round.
+   */
+  function openActor(notif: any) {
+    if (!notif.actorId && !notif.actorName) return;
+    markRead(notif.id);
+    const params: Record<string, string> = {};
+    if (notif.actorId) params.authorId = notif.actorId;
+    if (notif.actorName) params.name = notif.actorName;
+    router.push({ pathname: '/user-profile', params });
+  }
+
   function handleNotifTap(notif: any) {
     markRead(notif.id);
     if (notif.navigateTo) {
@@ -196,7 +222,7 @@ export default function NotificationsScreen() {
               )}
             >
               <TouchableOpacity style={[s.notifRow, !n.read && s.notifRowUnread]} onPress={() => handleNotifTap(n)} activeOpacity={0.75}>
-                <NotifActor n={n} />
+                <NotifActor n={n} onPress={() => openActor(n)} />
                 <View style={s.notifContent}>
                   <View style={s.notifTopRow}>
                     {/* Two lines, not one. Titles are built from a name and an action —
