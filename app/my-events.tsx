@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, ImageBackground } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { tabForEvent } from '../src/lib/eventTime';
 import { flushEventNotices } from '../src/lib/eventNotifyApi';
 import { useToast } from '../src/components/Toast';
 import { cancelEvent } from '../src/lib/refundsApi';
+import { CroppedImage } from '../src/components/CroppedImage';
 
 const STATUS_TABS = ['All', 'Upcoming', 'Active', 'Past', 'Drafts'];
 
@@ -174,11 +175,11 @@ export default function MyEventsScreen() {
         ) : filtered.map(event => (
           <View key={event.id} style={s.card}>
             {event.bannerImage ? (
-              <ImageBackground source={{uri: event.bannerImage}} style={s.cardBanner} resizeMode="cover">
+              <CroppedImage uri={event.bannerImage} crop={event.bannerCrop} style={s.cardBanner}>
                 <View style={[s.statusBadge, {backgroundColor: statusColor(liveStatus(event)).bg}]}>
                   <Text style={[s.statusTxt, {color: statusColor(liveStatus(event)).fg}]}>{liveStatus(event).toUpperCase()}</Text>
                 </View>
-              </ImageBackground>
+              </CroppedImage>
             ) : (
               <LinearGradient colors={event.bannerColor} style={s.cardBanner} start={{x:0,y:0}} end={{x:1,y:1}}>
                 <View style={[s.statusBadge, {backgroundColor: statusColor(liveStatus(event)).bg}]}>

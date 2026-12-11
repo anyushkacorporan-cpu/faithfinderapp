@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Modal, Share, ImageBackground } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Modal, Share } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,14 +10,16 @@ import { TAB_BAR_CLEARANCE } from '../../src/lib/tabBar';
 import { getUser } from '../../src/lib/userStore';
 import * as Location from 'expo-location';
 import { useEvents, isSoldOut } from '../../src/lib/eventsStore';
-import { hasEnded, eventEndsAt } from '../../src/lib/eventTime';
+import { hasEnded } from '../../src/lib/eventTime';
 import { useEventActions, toggleSaveEvent, addAttending, removeAttending } from '../../src/lib/eventActionsStore';
+import { FILTER_OPTIONS, FILTER_GROUPS, matchesFilters } from '../../src/lib/eventFilters';
 import { useSettings } from '../../src/lib/settingsStore';
 import { useTranslation } from '../../src/lib/i18n';
 import { stateCode, eventStateCode } from '../../src/lib/filters';
 import { isEventHidden, useHiddenEvents } from '../../src/lib/hiddenStore';
 
 import { KeyboardScreen, KEYBOARD_SCROLL_PROPS } from '../../src/components/KeyboardScreen';
+import { CroppedImage } from '../../src/components/CroppedImage';
 const TABS = ['List', 'Attending', 'Saved'];
 const GRADIENTS: Record<string,[string,string]> = {
   Conference:['#1a1a2e','#2d2240'],
@@ -30,23 +32,6 @@ const GRADIENTS: Record<string,[string,string]> = {
   Other:['#1a1a2e','#2d2240'],
 };
 
-const FILTER_OPTIONS = [
-  { id:'today', label:'Today', group:'Date' },
-  { id:'week', label:'This Week', group:'Date' },
-  { id:'month', label:'This Month', group:'Date' },
-  { id:'free', label:'Free Events', group:'Price' },
-  { id:'paid', label:'Paid Events', group:'Price' },
-  { id:'in-person', label:'In-Person', group:'Format' },
-  { id:'online', label:'Online', group:'Format' },
-  { id:'hybrid', label:'Hybrid', group:'Format' },
-  { id:'Conference', label:'Conference', group:'Category' },
-  { id:'Festival', label:'Festival', group:'Category' },
-  { id:'Workshop', label:'Workshop', group:'Category' },
-  { id:'Revival', label:'Revival', group:'Category' },
-  { id:'Service', label:'Service', group:'Category' },
-  { id:'Concert', label:'Concert', group:'Category' },
-  { id:'Retreat', label:'Retreat', group:'Category' },
-];
 
 const STATE_LIST = [
   'AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','HI','ID','IL','IN','IA',
@@ -220,48 +205,16 @@ export default function EventsScreen() {
       );
     }
 
-    // Filters
+    // Filters.
+    //
+    // One rule, in src/lib/eventFilters.ts, so it can be tested: OR inside a
+    // group, AND between groups. It was `.every()` over every selected chip,
+    // which meant two chips from the same row -- Free and Paid, In-Person and
+    // Hybrid, Conference and Festival -- could never both be true and the
+    // list came back empty.
     if (activeFilters.length > 0) {
       const now = Date.now();
-      const DAY = 86_400_000;
-      // Measured against the event's own end, the only real instant it has.
-      // `date` is free text the organiser typed and will not parse reliably.
-      const endsWithin = (e: any, days: number) => {
-        const end = eventEndsAt(e);
-        if (end === null) return false;
-        // Written as three statements rather than one comparison because
-        // `end >= now && end <` reads as a JSX text node to check-spanish.mjs,
-        // which then reports "= now && end" as untranslated screen text.
-        if (end < now) return false;
-        return end < now + days * DAY;
-      };
-      const endsToday = (e: any) => {
-        const end = eventEndsAt(e);
-        if (end === null) return false;
-        const d = new Date(end), t = new Date(now);
-        return d.getFullYear() === t.getFullYear()
-            && d.getMonth() === t.getMonth()
-            && d.getDate() === t.getDate();
-      };
-
-      result = result.filter((e: any) => {
-        return activeFilters.every(f => {
-          if (f === 'free') return e.price === 'Free';
-          if (f === 'paid') return e.price !== 'Free';
-          if (f === 'in-person') return !e.venueType || e.venueType === 'in-person';
-          if (f === 'online') return e.venueType === 'online';
-          if (f === 'hybrid') return e.venueType === 'hybrid';
-          // Date filters. These chips have been on the screen since the first
-          // version of it with nothing behind them: every one fell through to
-          // `return true`, so tapping Today changed nothing at all.
-          if (f === 'today') return endsToday(e);
-          if (f === 'week')  return endsWithin(e, 7);
-          if (f === 'month') return endsWithin(e, 31);
-          // Category filters
-          if (['Conference','Festival','Workshop','Revival','Service','Concert','Retreat'].includes(f)) return e.type === f;
-          return true;
-        });
-      });
+      result = result.filter((e: any) => matchesFilters(e, activeFilters, now));
     }
 
     return result;
@@ -271,7 +224,7 @@ export default function EventsScreen() {
     setActiveFilters(p => p.includes(id) ? p.filter(f => f !== id) : [...p, id]);
   }
 
-  const filterGroups = ['Date','Price','Format','Category'];
+  const filterGroups = FILTER_GROUPS;
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -366,11 +319,11 @@ export default function EventsScreen() {
               return (
                 <TouchableOpacity key={'nb-'+event.id} style={s.card} activeOpacity={0.92} onPress={() => router.push({pathname:'/event-detail',params:{id:event.id,title:event.title,date:event.date,location:event.location,type:event.type,price:event.price,organizer:event.organizer||'',description:event.description||event.summary||''}})}>
                   {event.bannerImage ? (
-                    <ImageBackground source={{uri: event.bannerImage}} style={s.cardBanner} resizeMode="cover">
+                    <CroppedImage uri={event.bannerImage} crop={event.bannerCrop} style={s.cardBanner}>
                     <View style={{position:'absolute',top:12,right:12,backgroundColor:c.green,borderRadius:6,paddingHorizontal:10,paddingVertical:4}}>
                       <Text style={{color:'#fff',fontSize:11,fontWeight:'700',letterSpacing:0.5}}>{t('nearbyBadge')}</Text>
                     </View>
-                    </ImageBackground>
+                    </CroppedImage>
                   ) : (
                     <LinearGradient colors={gradient} style={s.cardBanner} start={{x:0,y:0}} end={{x:1,y:1}}>
                     <View style={{position:'absolute',top:12,right:12,backgroundColor:c.green,borderRadius:6,paddingHorizontal:10,paddingVertical:4}}>
@@ -474,13 +427,13 @@ export default function EventsScreen() {
               })}
             >
               {event.bannerImage ? (
-                <ImageBackground source={{uri: event.bannerImage}} style={s.cardBanner} resizeMode="cover">
+                <CroppedImage uri={event.bannerImage} crop={event.bannerCrop} style={s.cardBanner}>
                 {nearbyEvents.some((ne) => ne.id === event.id) && (
                 <View style={{position:'absolute',top:12,right:12,backgroundColor:c.green,borderRadius:6,paddingHorizontal:10,paddingVertical:4}}>
                     <Text style={{color:'#fff',fontSize:11,fontWeight:'700',letterSpacing:0.5}}>{t('nearbyBadge')}</Text>
                   </View>
                 )}
-                </ImageBackground>
+                </CroppedImage>
               ) : (
                 <LinearGradient colors={gradient} style={s.cardBanner} start={{x:0,y:0}} end={{x:1,y:1}}>
                 {nearbyEvents.some((ne) => ne.id === event.id) && (

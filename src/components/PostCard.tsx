@@ -699,7 +699,18 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   sharedCard:{borderWidth:1.5,borderColor:c.border,borderRadius:16,padding:14,marginBottom:14,backgroundColor:c.cardAlt},
   // marginTop 8 against the caption's 4: the same 12 a repost comment left
   // above the quote before.
-  repostCard:{borderWidth:1.5,borderColor:c.border,borderRadius:16,padding:14,marginTop:8,marginBottom:14,backgroundColor:c.cardAlt},
+  // A quoted repost sits on the same surface as the card around it and is
+  // defined by its outline, the way Facebook draws one. It used to be
+  // filled with cardAlt, which is a grey inset in light mode and a
+  // genuinely dark panel in dark mode -- a block of shadow in the middle
+  // of a white feed, with the event and church cards nested inside it
+  // already on c.card, so the quote was the one dark thing on the page.
+  //
+  // With the fill gone the outline is all that marks the quote out, and
+  // c.border is too faint in light mode to carry it alone (#f0ede8 on
+  // #ffffff). The darker constant is the one the card's own bottom rule
+  // already uses for this, a few lines down.
+  repostCard:{borderWidth:1.5,borderColor:c.isDark?c.border:'#ECE8E0',borderRadius:16,padding:14,marginTop:8,marginBottom:14,backgroundColor:c.card},
   // No rule above the actions, and almost no space either. A short post used
   // to show 36pt of nothing between its last line and these icons: 12 from the
   // caption, 4 of margin here, 14 of padding here, and 6 more from the

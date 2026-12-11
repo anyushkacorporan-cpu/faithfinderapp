@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Share, Alert, Modal, TextInput, ImageBackground, Image } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Share, Alert, Modal, TextInput, Image } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -22,10 +22,10 @@ import { useTranslation } from '../src/lib/i18n';
 import { KeyboardScreen, KEYBOARD_SCROLL_PROPS } from '../src/components/KeyboardScreen';
 import { useConfirm } from '../src/components/Confirm';
 import { RefundPolicyNote } from '../src/components/RefundPolicyNote';
-import { priceBreakdown } from '../src/lib/ticketPricing';
 import { useToast } from '../src/components/Toast';
 import { hideEvent } from '../src/lib/hiddenStore';
 import { submitReport } from '../src/lib/moderationApi';
+import { CroppedImage } from '../src/components/CroppedImage';
 export default function EventDetailScreen() {
   const c = useThemeColors();
   const s = makeStyles(c);
@@ -46,10 +46,6 @@ export default function EventDetailScreen() {
   const [showFullPhoto, setShowFullPhoto] = useState(false);
   const [showReport, setShowReport] = useState(false);
 
-  // One ticket, fees included, from the same file checkout prices with.
-  const oneTicketTotal = fullEvent?.isPaid
-    ? priceBreakdown(fullEvent.ticketPrice, 1).total
-    : 0;
   // Read through the store rather than snapshotted at mount. Registering
   // happens on the checkout screen, which is pushed over this one — this screen
   // never unmounts, so a useState initialiser runs once and then says "not
@@ -71,16 +67,31 @@ export default function EventDetailScreen() {
   const [inviteSent, setInviteSent] = useState(false);
   const [inviteSearch, setInviteSearch] = useState('');
 
-  // There is no lookup table any more — the five demo events it described
-  // are gone. A real event carries its own speakers and agenda, so what is
-  // left here is the shape an event with none of those still has to render.
+  // What the organiser actually typed.
+  //
+  // This was a hardcoded object. Every event in the app showed the same
+  // four-line What to Expect -- Worship, Teaching, Fellowship, Prayer --
+  // and the same "All are welcome", whatever had been filled in, and the
+  // schedule, parking, venue instructions and notes an organiser typed
+  // were never drawn anywhere at all.
+  //
+  // The fields were saving correctly the whole time: the columns are in
+  // 10_events.sql, eventsApi maps them both ways, and updateEvent merges
+  // so an edit does not drop them. They were simply never read back out.
+  //
+  // A section with nothing in it is now hidden rather than filled in with
+  // something plausible. Inventing an agenda for somebody else's event is
+  // worse than leaving the question unanswered.
   const details: Record<string, any> = {
     bannerColor: ['#667eea', '#764ba2'],
-    summary: params.description || 'Join us for this special faith event.',
-    experience: ['Worship', 'Teaching', 'Fellowship', 'Prayer'],
-    speakers: [],
-    audience: 'All are welcome',
-    notes: [],
+    summary: fullEvent?.description || params.description || tx('Join us for this special faith event.'),
+    experience: fullEvent?.experience ?? [],
+    speakers: fullEvent?.speakers ?? [],
+    audience: fullEvent?.audience || '',
+    agenda: fullEvent?.agenda ?? [],
+    parking: fullEvent?.parking || '',
+    venueInstructions: fullEvent?.venueInstructions || '',
+    notes: fullEvent?.notes || '',
   };
 
   function handleShare() { setShowShareComposer(true); }
@@ -300,59 +311,44 @@ export default function EventDetailScreen() {
   return (
     <>
     <SafeAreaView style={s.root} edges={['top']}>
+      {/* Above the photo, not on it.
+          These three sat inside the banner as white icons over whatever the
+          organiser had uploaded -- unreadable on a pale photo, and covering
+          the part of the image people most want to see. A bar of its own
+          costs 46pt and owes nothing to what is behind it. */}
+      <View style={s.topBar}>
+        <TouchableOpacity style={s.topBarBtn} onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={20} color={c.text} />
+        </TouchableOpacity>
+        <View style={s.topBarRight}>
+          <TouchableOpacity style={s.topBarBtn} onPress={() => toggleSaveEvent(params.id || '')}>
+            <Ionicons name={saved ? 'heart' : 'heart-outline'} size={21} color={saved ? c.red : c.text} />
+          </TouchableOpacity>
+          <TouchableOpacity style={s.topBarBtn} onPress={handleShare}>
+            <Ionicons name="share-social-outline" size={21} color={c.text} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={s.topBarBtn}
+            onPress={() => setShowReport(true)}
+            accessibilityRole="button"
+            accessibilityLabel={t('reportEvent')}
+          >
+            <Ionicons name="ellipsis-horizontal" size={21} color={c.text} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
       <ScrollView
             {...KEYBOARD_SCROLL_PROPS} showsVerticalScrollIndicator={false}>
 
         {/* Banner */}
         {fullEvent?.bannerImage ? (
           <TouchableOpacity activeOpacity={0.95} onPress={() => setShowFullPhoto(true)} style={s.banner}>
-          <ImageBackground source={{uri: fullEvent.bannerImage}} style={{flex:1}} resizeMode="cover">
-            <View style={s.bannerTop}>
-              <TouchableOpacity style={s.backBtn} onPress={() => router.back()}>
-                <Ionicons name="arrow-back" size={20} color={c.onPrimary} />
-              </TouchableOpacity>
-              <View style={s.bannerTopRight}>
-                <TouchableOpacity style={s.bannerIconBtn} onPress={() => toggleSaveEvent(params.id || '')}>
-                  <Ionicons name={saved ? 'heart' : 'heart-outline'} size={22} color={saved ? c.red : c.white} />
-                </TouchableOpacity>
-                <TouchableOpacity style={s.bannerIconBtn} onPress={handleShare}>
-                  <Ionicons name="share-social-outline" size={22} color={c.onPrimary} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={s.bannerIconBtn}
-                  onPress={() => setShowReport(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('reportEvent')}
-                >
-                  <Ionicons name="ellipsis-horizontal" size={22} color={c.onPrimary} />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </ImageBackground>
+          <CroppedImage uri={fullEvent.bannerImage} crop={fullEvent.bannerCrop} style={{flex:1}}>
+          </CroppedImage>
           </TouchableOpacity>
         ) : (
           <LinearGradient colors={fullEvent?.bannerColor || details.bannerColor} style={s.banner} start={{x:0,y:0}} end={{x:1,y:1}}>
-            <View style={s.bannerTop}>
-              <TouchableOpacity style={s.backBtn} onPress={() => router.back()}>
-                <Ionicons name="arrow-back" size={20} color={c.onPrimary} />
-              </TouchableOpacity>
-              <View style={s.bannerTopRight}>
-                <TouchableOpacity style={s.bannerIconBtn} onPress={() => toggleSaveEvent(params.id || '')}>
-                  <Ionicons name={saved ? 'heart' : 'heart-outline'} size={22} color={saved ? c.red : c.white} />
-                </TouchableOpacity>
-                <TouchableOpacity style={s.bannerIconBtn} onPress={handleShare}>
-                  <Ionicons name="share-social-outline" size={22} color={c.onPrimary} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={s.bannerIconBtn}
-                  onPress={() => setShowReport(true)}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('reportEvent')}
-                >
-                  <Ionicons name="ellipsis-horizontal" size={22} color={c.onPrimary} />
-                </TouchableOpacity>
-              </View>
-            </View>
           </LinearGradient>
         )}
 
@@ -363,18 +359,15 @@ export default function EventDetailScreen() {
             {(fullEvent?.price || params.price) === 'Free'
               ? <View style={s.freePill}><Text style={s.freePillTxt}>{t('freeAdmission')}</Text></View>
               : (
-                /* The whole amount for one ticket, not the ticket price on
-                   its own. Somebody deciding whether to come should be
-                   deciding against the number their card will be charged;
-                   finding a different one at checkout is how a fee stops
-                   feeling disclosed and starts feeling sprung. */
+                /* The ticket price, and nothing else.
+                   This read "$2.00 · $3.24 total with fees", on the reasoning
+                   that somebody deciding whether to come should see the
+                   number their card will be charged. The owner's call is
+                   that a price tag is a price, which is what every other
+                   ticketing site shows; the fees and the total are itemised
+                   at checkout, before anybody pays. */
                 <View style={s.pricePill}>
-                  <Text style={s.pricePillTxt}>
-                    {(fullEvent?.price || params.price)}
-                    {oneTicketTotal > 0
-                      ? ` · $${oneTicketTotal.toFixed(2)} ${t('totalWithFees').toLowerCase()}`
-                      : ''}
-                  </Text>
+                  <Text style={s.pricePillTxt}>{(fullEvent?.price || params.price)}</Text>
                 </View>
               )
             }
@@ -465,6 +458,7 @@ export default function EventDetailScreen() {
           )}
 
           {/* Experience */}
+          {details.experience.length > 0 && (
           <View style={s.section}>
             <Text style={s.sectionTitle}>{t('whatToExpect')}</Text>
             <View style={s.experienceCard}>
@@ -476,33 +470,78 @@ export default function EventDetailScreen() {
               ))}
             </View>
           </View>
+          )}
 
-          {/* Audience */}
-          <View style={s.section}>
-            <Text style={s.sectionTitle}>{t('whoShouldAttend')}</Text>
-            <View style={s.audienceCard}>
-              <Ionicons name="people-outline" size={22} color={c.gold} />
-              <Text style={s.audienceTxt}>{details.audience}</Text>
-            </View>
-          </View>
-
-          {/* Notes */}
-          {details.notes.length > 0 && (
+          {/* The running order, which the organiser builds a row at a time
+              in create-event and which had nowhere to appear. Times stay
+              exactly as they were typed -- they are labels on a list, not
+              instants, and nothing computes with them. */}
+          {details.agenda.length > 0 && (
             <View style={s.section}>
-              <Text style={s.sectionTitle}>{t('additionalInfo')}</Text>
-              <View style={s.notesCard}>
-                {details.notes.map((note: any, i: number) => (
-                  <View key={i} style={[s.noteRow, i < details.notes.length-1 && s.noteBorder]}>
-                    <View style={s.noteIconWrap}>
-                      <Ionicons name={note.icon as any} size={18} color={c.text} />
-                    </View>
-                    <View style={s.noteContent}>
-                      <Text style={s.noteLabel}>{note.label}</Text>
-                      <Text style={s.noteValue}>{note.value}</Text>
-                    </View>
+              <Text style={s.sectionTitle}>{tx('Event Schedule')}</Text>
+              <View style={s.agendaCard}>
+                {details.agenda.map((item: any, i: number) => (
+                  <View key={i} style={[s.agendaRow, i < details.agenda.length-1 && s.noteBorder]}>
+                    <Text style={s.agendaTime}>{item.time}</Text>
+                    <Text style={s.agendaActivity}>{item.activity}</Text>
                   </View>
                 ))}
               </View>
+            </View>
+          )}
+
+          {/* Audience */}
+          {!!details.audience && (
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>{t('whoShouldAttend')}</Text>
+              <View style={s.audienceCard}>
+                <Ionicons name="people-outline" size={22} color={c.gold} />
+                <Text style={s.audienceTxt}>{details.audience}</Text>
+              </View>
+            </View>
+          )}
+
+          {/* How to get there and how to get in. Both are questions asked
+              on the way to a building, so they sit together and above the
+              general notes. */}
+          {(!!details.parking || !!details.venueInstructions) && (
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>{t('gettingThere')}</Text>
+              <View style={s.notesCard}>
+                {!!details.parking && (
+                  <View style={[s.noteRow, !!details.venueInstructions && s.noteBorder]}>
+                    <View style={s.noteIconWrap}>
+                      <Ionicons name="car-outline" size={18} color={c.text} />
+                    </View>
+                    <View style={s.noteContent}>
+                      <Text style={s.noteLabel}>{tx('Parking')}</Text>
+                      <Text style={s.noteValue}>{details.parking}</Text>
+                    </View>
+                  </View>
+                )}
+                {!!details.venueInstructions && (
+                  <View style={s.noteRow}>
+                    <View style={s.noteIconWrap}>
+                      <Ionicons name="enter-outline" size={18} color={c.text} />
+                    </View>
+                    <View style={s.noteContent}>
+                      <Text style={s.noteLabel}>{tx('Venue Instructions')}</Text>
+                      <Text style={s.noteValue}>{details.venueInstructions}</Text>
+                    </View>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
+
+          {/* Notes. The loop here expected {icon,label,value} rows; the
+              store has only ever held the one block of text somebody typed
+              into "Any other information", so the loop could never have
+              drawn it even once it was being read. */}
+          {!!details.notes && (
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>{t('additionalInfo')}</Text>
+              <Text style={s.summaryTxt}>{details.notes}</Text>
             </View>
           )}
 
@@ -971,10 +1010,10 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     borderWidth:1,borderColor:c.border,backgroundColor:c.cardAlt},
   // No height: the aspect ratio is measured from the photo and passed in.
   venueMapImg:{width:'100%'},
-  bannerTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
-  backBtn:{width:38,height:38,borderRadius:19,backgroundColor:'rgba(0,0,0,0.3)',alignItems:'center',justifyContent:'center'},
-  bannerTopRight:{flexDirection:'row',gap:8},
-  bannerIconBtn:{width:38,height:38,borderRadius:19,backgroundColor:'rgba(0,0,0,0.3)',alignItems:'center',justifyContent:'center'},
+  topBar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',
+    paddingHorizontal:10,paddingVertical:4,backgroundColor:c.bg},
+  topBarRight:{flexDirection:'row',alignItems:'center',gap:2},
+  topBarBtn:{width:40,height:40,borderRadius:20,alignItems:'center',justifyContent:'center'},
   bannerBottom:{gap:8},
   typePill:{alignSelf:'flex-start',backgroundColor:c.primary,borderRadius:100,paddingHorizontal:12,paddingVertical:5},
   typePillTxt:{color:c.onPrimary,fontSize:12,fontWeight:'700'},
@@ -1010,6 +1049,10 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   audienceCard:{flexDirection:'row',alignItems:'center',gap:12,borderWidth:1,borderColor:c.border,borderRadius:16,padding:16,backgroundColor:c.cardAlt},
   audienceTxt:{fontSize:15,color:c.text,fontWeight:'600',flex:1},
   notesCard:{borderWidth:1,borderColor:c.border,borderRadius:16,overflow:'hidden'},
+  agendaCard:{borderWidth:1,borderColor:c.border,borderRadius:16,overflow:'hidden'},
+  agendaRow:{flexDirection:'row',alignItems:'flex-start',gap:12,paddingHorizontal:16,paddingVertical:13},
+  agendaTime:{fontSize:13,fontWeight:'700',color:c.gold,width:78},
+  agendaActivity:{fontSize:14,color:c.text,flex:1},
   noteRow:{flexDirection:'row',alignItems:'center',paddingHorizontal:16,paddingVertical:14,gap:12},
   noteBorder:{borderBottomWidth:1,borderBottomColor:c.cardAlt},
   noteIconWrap:{width:36,height:36,borderRadius:10,backgroundColor:c.cardAlt,alignItems:'center',justifyContent:'center'},

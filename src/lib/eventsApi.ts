@@ -1,4 +1,5 @@
 import { supabase, writeFailed } from './supabase';
+import { isUsableCrop } from './photoCrop';
 import { getAuthUser } from './auth';
 import { uploadImage } from './postsApi';
 import type { AppEvent } from './eventsStore';
@@ -44,6 +45,7 @@ function eventToRow(e: AppEvent, organizerId: string) {
     capacity: e.capacity ?? 0,
     attending: e.attending ?? 0,
     banner_image: e.bannerImage ?? null,
+    banner_crop: e.bannerCrop ?? null,
     venue_layout_image: e.venueLayoutImage ?? null,
     banner_color: e.bannerColor ?? null,
     speakers: e.speakers ?? [],
@@ -99,6 +101,9 @@ function rowToEvent(r: Record<string, any>): AppEvent {
     capacity: r.capacity || 0,
     currency: r.currency,
     bannerImage: r.banner_image || undefined,
+    // Anything that is not a usable rectangle is dropped rather than
+    // drawn: a half-written crop would frame the photo on nothing.
+    bannerCrop: isUsableCrop(r.banner_crop) ? r.banner_crop : undefined,
     venueLayoutImage: r.venue_layout_image || undefined,
     bannerColor: r.banner_color || ['#667eea', '#764ba2'],
     speakers: r.speakers || [],

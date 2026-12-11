@@ -165,8 +165,115 @@ test('My Tickets keeps the history, below the line rather than in it', () => {
   assert.match(src, /hasEnded\(ev\)/,
     'the split must come from the event, not the date frozen on the ticket');
   // The receipt is the point. A past ticket is never dropped from the list.
-  assert.match(src, /\{pastTickets\.map\(ticketCard\)\}/,
+  assert.match(src, /\{pastTickets\.map\(ticketRow\)\}/,
     'past tickets are being hidden instead of moved');
+});
+
+test('My Tickets orders by when the event is, not when it was bought', () => {
+  // The store sorts by purchasedAt, which is the one order nobody standing
+  // outside a church cares about. Soonest first above the line, most
+  // recent first below it.
+  const src = readFileSync(join(here, '..', '..', 'app', 'my-tickets.tsx'), 'utf8');
+  assert.match(src, /\.sort\(\(a, b\) => startOf\(a\) - startOf\(b\)\)/,
+    'upcoming tickets are not sorted soonest first');
+  assert.match(src, /\.sort\(\(a, b\) => startOf\(b\) - startOf\(a\)\)/,
+    'past tickets are not sorted most recent first');
+  // startsAt is the stored instant; the typed date and time are the
+  // fallback for an event made before it was recorded.
+  assert.match(src, /ev\.startsAt \|\| startsAtFromText\(ev\.date, ev\.time\)/,
+    'the order is not being read from the event start');
+});
+
+test('a My Tickets row says the event, when, where and how it stands', () => {
+  const src = readFileSync(join(here, '..', '..', 'app', 'my-tickets.tsx'), 'utf8');
+  // Date AND time. The row showed the day only, which is no use for an
+  // event at 7pm.
+  assert.match(src, /\[liveEvent\?\.date \|\| ticket\.eventDate, liveEvent\?\.time\]/,
+    'the row is not showing the time next to the date');
+  assert.match(src, /ticket\.eventLocation/, 'the row is not showing where');
+  // Every state a holder can be in has a word for it.
+  for (const key of ['ticketActive', 'refundRequested', 'refundApproved',
+                     'refundDeclined', 'refundedWord']) {
+    assert.ok(src.includes("t('" + key + "')"),
+      'no row status for ' + key);
+  }
+  // Solid, not tinted -- the same complaint that filled in the event-card
+  // badges. A colour with an alpha suffix here would reopen it.
+  assert.doesNotMatch(src, /bg: c\.\w+ \+ '/, 'the status pill is see-through again');
+  // The codes, the price, the policy and the refund button live behind the
+  // tap now, not inline in the list.
+  assert.match(src, /onPress=\{\(\) => setOpenId\(ticket\.id\)\}/,
+    'tapping a row no longer opens the full ticket');
+  assert.match(src, /visible=\{!!openTicket\}/, 'there is no full-ticket sheet');
+  assert.match(src, /\{!!openTicket && ticketCard\(openTicket\)\}/,
+    'the full ticket is not drawn in the sheet');
+});
+
+test('the event page shows what the organiser typed, not a template', () => {
+  // `details` was a hardcoded object, so every event in the app had the
+  // same What to Expect and the same "All are welcome", and the schedule,
+  // parking, venue instructions and notes were never drawn at all.
+  const src = readFileSync(join(here, '..', '..', 'app', 'event-detail.tsx'), 'utf8');
+  for (const [field, expr] of [
+    ['experience', 'fullEvent?.experience ?? []'],
+    ['speakers', 'fullEvent?.speakers ?? []'],
+    ['audience', "fullEvent?.audience || ''"],
+    ['agenda', 'fullEvent?.agenda ?? []'],
+    ['parking', "fullEvent?.parking || ''"],
+    ['venueInstructions', "fullEvent?.venueInstructions || ''"],
+    ['notes', "fullEvent?.notes || ''"],
+  ] as const) {
+    assert.ok(src.includes(field + ': ' + expr),
+      field + ' is not being read from the event');
+  }
+  // The invented content is gone, not merely overridden.
+  assert.doesNotMatch(src, /\['Worship', 'Teaching', 'Fellowship', 'Prayer'\]/,
+    'the template What to Expect is back');
+  assert.doesNotMatch(src, /audience: 'All are welcome'/,
+    'the template audience is back');
+  // A blank section is hidden rather than filled in with something
+  // plausible: inventing an agenda for somebody else's event is worse than
+  // leaving the question unanswered.
+  assert.match(src, /\{details\.experience\.length > 0 && \(/,
+    'What to Expect still draws when the organiser left it blank');
+  assert.match(src, /\{!!details\.audience && \(/,
+    'Who Should Attend still draws when the organiser left it blank');
+  assert.match(src, /\{details\.agenda\.length > 0 && \(/, 'the schedule has no section');
+  assert.match(src, /\{\(!!details\.parking \|\| !!details\.venueInstructions\) && \(/,
+    'parking and venue instructions have no section');
+  // notes is a string in the store and always has been; the old loop
+  // expected {icon,label,value} rows and could never have drawn it.
+  assert.match(src, /\{!!details\.notes && \(/, 'notes are not drawn');
+  assert.doesNotMatch(src, /details\.notes\.map/, 'notes are still being looped over');
+});
+
+test('every event detail field makes the round trip to the database', () => {
+  // Saving was never the broken half -- but nothing pinned it, and a
+  // column dropped from either direction of the mapping would look exactly
+  // like the display bug this test sits next to.
+  const api = readFileSync(join(here, 'eventsApi.ts'), 'utf8');
+  const sql = readFileSync(join(here, '..', '..', 'supabase', '10_events.sql'), 'utf8');
+  const fields: [string, string][] = [
+    ['speakers', 'speakers'],
+    ['agenda', 'agenda'],
+    ['experience', 'experience'],
+    ['audience', 'audience'],
+    ['venueInstructions', 'venue_instructions'],
+    ['parking', 'parking'],
+    ['notes', 'notes'],
+  ];
+  for (const [prop, column] of fields) {
+    assert.ok(new RegExp('\\b' + column + '\\s*:\\s*e\\.' + prop).test(api),
+      prop + ' is not written to the row');
+    assert.ok(new RegExp('\\b' + prop + '\\s*:\\s*r\\.' + column).test(api),
+      prop + ' is not read back off the row');
+    assert.ok(new RegExp('^\\s*' + column + '\\s', 'm').test(sql),
+      column + ' is not a column in 10_events.sql');
+  }
+  // An edit must not drop the fields the edit screen does not collect.
+  const store = readFileSync(join(here, 'eventsStore.ts'), 'utf8');
+  assert.match(store, /events\.map\(e => e\.id === id \? \{ \.\.\.e, \.\.\.updates \} : e\)/,
+    'updateEvent no longer merges, so editing an event wipes its detail fields');
 });
 
 test('both event screens share one date and time picker', () => {
@@ -382,4 +489,37 @@ test('a cancelled event is not Upcoming', () => {
 test('an event with no dates stays visible rather than disappearing', () => {
   assert.equal(tabForEvent({ status: 'upcoming' }, NOW), 'Upcoming');
   assert.equal(hasStarted({ startsAt: undefined }, NOW), false);
+});
+
+test('no profile screen shows a Faith Gallery any more', () => {
+  // It went from a person's own profile tab and from Edit Profile first,
+  // which left user-profile.tsx -- the page you get when you tap somebody
+  // else's name -- as the only place it still appeared, showing photos
+  // their owner could no longer see or manage on their own profile.
+  for (const file of ['user-profile.tsx', 'edit-profile.tsx',
+                      join('(tabs)', 'profile.tsx')]) {
+    const src = readFileSync(join(here, '..', '..', 'app', file), 'utf8');
+    assert.doesNotMatch(src, /t\('faithGallery'\)/,
+      file + ' still draws a Faith Gallery heading');
+    assert.doesNotMatch(src, /showAllGallery/,
+      file + ' still has the gallery see-more toggle');
+  }
+});
+
+test('a reshared post is a white card, not a dark panel', () => {
+  // repostCard was filled with cardAlt -- a grey inset in light mode and a
+  // genuinely dark panel in dark mode -- so a quoted repost was a block of
+  // shadow in the middle of the feed, with the event and church cards
+  // nested inside it already drawn on c.card.
+  const src = readFileSync(join(here, '..', 'components', 'PostCard.tsx'), 'utf8');
+  const style = src.split('\n').find(l => l.includes('repostCard:{'));
+  assert.ok(style, 'the repostCard style is gone');
+  assert.match(style!, /backgroundColor:c\.card\}/,
+    'the quoted repost is not on the card surface');
+  assert.doesNotMatch(style!, /backgroundColor:c\.cardAlt/,
+    'the quoted repost is filled again');
+  // With no fill the outline is all that marks the quote out, and c.border
+  // is too faint in light mode to carry it alone.
+  assert.match(style!, /borderColor:c\.isDark\?c\.border:'#ECE8E0'/,
+    'the quoted repost has no visible outline in light mode');
 });

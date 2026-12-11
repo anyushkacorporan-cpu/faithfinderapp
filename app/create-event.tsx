@@ -13,6 +13,9 @@ import { useTranslation } from '../src/lib/i18n';
 import { suggestAddresses, resolveAddress, newSessionToken, AddressSuggestion } from '../src/lib/addressAutocomplete';
 
 import { KeyboardScreen, KEYBOARD_SCROLL_PROPS } from '../src/components/KeyboardScreen';
+import { CroppedImage } from '../src/components/CroppedImage';
+import { PhotoCropper } from '../src/components/PhotoCropper';
+import type { PhotoCrop } from '../src/lib/photoCrop';
 import { priceBreakdown, platformFeePerTicket, organizerPayoutPerTicket } from '../src/lib/ticketPricing';
 import { fetchPayoutStatus } from '../src/lib/connectApi';
 import { useConfirm } from '../src/components/Confirm';
@@ -60,6 +63,9 @@ export default function CreateEventScreen() {
   const [showTypes, setShowTypes] = useState(false);
   const [recurrence, setRecurrence] = useState('once');
   const [bannerImage, setBannerImage] = useState('');
+  const [bannerCrop, setBannerCrop] = useState<PhotoCrop | undefined>(undefined);
+  /** The photo waiting to be framed, with the size the picker reported. */
+  const [framing, setFraming] = useState<{uri:string;w:number;h:number}|null>(null);
 
   // Date/Time pickers
   const [startDate, setStartDate] = useState<Date|null>(null);
@@ -233,8 +239,17 @@ export default function CreateEventScreen() {
   async function handlePickBanner() {
     const {status} = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status!=='granted') { Alert.alert(tx('Permission needed')); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({quality:0.8,aspect:[16,9],allowsEditing:true});
-    if (!result.canceled) setBannerImage(result.assets[0].uri);
+    // allowsEditing is deliberately off now. It is iOS's own cropper, and
+    // iOS only ever offers a square box -- expo-image-picker says so
+    // itself: aspect is Android-only, "on iOS the crop rectangle is always
+    // a square". Leaving it on meant the photo arrived already trimmed to a
+    // square and then got centre-cut again into the 16:9 slot, with the
+    // organiser never asked about either. The whole photo comes through and
+    // PhotoCropper asks.
+    const result = await ImagePicker.launchImageLibraryAsync({quality:0.8});
+    if (result.canceled) return;
+    const a = result.assets[0];
+    setFraming({uri:a.uri, w:a.width, h:a.height});
   }
 
   async function handlePickVenueLayout() {
@@ -337,6 +352,7 @@ export default function CreateEventScreen() {
       isPaid,
       ticketPrice:price,
       bannerImage:bannerImage||undefined,
+      bannerCrop,
       venueLayoutImage:venueLayoutImage||undefined,
       speakers:speakers.map((sp,i)=>({
         ...sp,
@@ -424,7 +440,7 @@ export default function CreateEventScreen() {
             <>
               <TouchableOpacity style={s.bannerPicker} onPress={handlePickBanner}>
                 {bannerImage
-                  ?<Image source={{uri:bannerImage}} style={s.bannerImg} resizeMode="cover"/>
+                  ?<CroppedImage uri={bannerImage} crop={bannerCrop} style={s.bannerImg}/>
                   :<LinearGradient colors={gradient} style={s.bannerGradient} start={{x:0,y:0}} end={{x:1,y:1}}>
                     <Ionicons name="camera-outline" size={28} color="rgba(255,255,255,0.7)"/>
                     <Text style={s.bannerTxt}>{t('addEventBanner')}</Text>
@@ -884,6 +900,7 @@ export default function CreateEventScreen() {
                 type={eventType||'Event'}
                 price={isPaid&&price>0?'$'+price.toFixed(2):'Free'}
                 bannerImage={bannerImage}
+                bannerCrop={bannerCrop}
                 gradient={gradient}
               />
 
@@ -948,6 +965,26 @@ export default function CreateEventScreen() {
         onConfirm={confirmPicker}
       />
 
+      {/* Choosing which part of the banner shows. The frame is 16:9 because
+          that is the shape every card and the event page draw it in, so
+          what is inside the frame here is exactly what appears there. */}
+      {!!framing && (
+        <PhotoCropper
+          visible
+          uri={framing.uri}
+          sourceWidth={framing.w}
+          sourceHeight={framing.h}
+          aspect={16 / 9}
+          title={t('addEventBanner')}
+          onCancel={() => setFraming(null)}
+          onDone={crop => {
+            setBannerImage(framing.uri);
+            setBannerCrop(crop);
+            setFraming(null);
+          }}
+        />
+      )}
+
       {/* Full Preview Modal */}
       <Modal visible={showPreview} animationType="slide" presentationStyle="pageSheet">
         <SafeAreaView style={{flex:1,backgroundColor:c.bg}} edges={['top']}>
@@ -969,6 +1006,7 @@ export default function CreateEventScreen() {
               type={eventType||'Event'}
               price={isPaid&&price>0?'$'+price.toFixed(2):'Free'}
               bannerImage={bannerImage}
+              bannerCrop={bannerCrop}
               gradient={gradient}
               fullSize
             />
@@ -979,8 +1017,8 @@ export default function CreateEventScreen() {
   );
 }
 
-function EventPreviewCard({title,date,time,location,organizer,type,price,bannerImage,gradient,fullSize=false}:{
-  title:string;date:string;time:string;location:string;organizer:string;type:string;price:string;bannerImage:string;gradient:[string,string];fullSize?:boolean;
+function EventPreviewCard({title,date,time,location,organizer,type,price,bannerImage,bannerCrop,gradient,fullSize=false}:{
+  title:string;date:string;time:string;location:string;organizer:string;type:string;price:string;bannerImage:string;bannerCrop?:PhotoCrop;gradient:[string,string];fullSize?:boolean;
 }) {
   const c = useThemeColors();
   const pc = makePc(c);
@@ -988,7 +1026,7 @@ function EventPreviewCard({title,date,time,location,organizer,type,price,bannerI
   return (
     <View style={pc.card}>
       {bannerImage
-        ?<Image source={{uri:bannerImage}} style={[pc.banner,fullSize&&pc.bannerLg]} resizeMode="cover"/>
+        ?<CroppedImage uri={bannerImage} crop={bannerCrop} style={[pc.banner,fullSize&&pc.bannerLg]}/>
         :<LinearGradient colors={gradient} style={[pc.banner,fullSize&&pc.bannerLg]} start={{x:0,y:0}} end={{x:1,y:1}}>
           <View style={pc.bannerContent}>
             <View style={pc.typePill}><Text style={pc.typePillTxt}>{type}</Text></View>
