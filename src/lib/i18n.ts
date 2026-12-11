@@ -641,8 +641,11 @@ const translations: Record<string, Record<Lang, string>> = {
     English: 'Once a paid event sells tickets, what it owes its organiser appears here.',
     Español: 'Cuando un evento de pago venda boletos, lo que se le debe al organizador aparecerá aquí.' },
   payoutHowTo: {
-    English: 'Releasing a payout is done in Stripe: unpause the account, create the payout for the exact amount, pause it again. Then mark it here.',
-    Español: 'Los pagos se liberan en Stripe: reactiva la cuenta, crea el pago por el monto exacto y vuelve a pausarla. Después márcalo aquí.' },
+    // Was a set of instructions for doing it by hand in the Stripe
+    // dashboard. The button does it now, so the note describes what the
+    // button will do instead of what you have to do.
+    English: 'Paying an organiser sends the money from their Stripe balance to their bank. Held until three business days after the event, and refused while a dispute is open.',
+    Español: 'Pagar a un organizador envía el dinero de su saldo de Stripe a su banco. Se retiene hasta tres días hábiles después del evento, y se rechaza mientras haya una disputa abierta.' },
   dueNow: { English: 'Due now', Español: 'Pendientes ahora' },
   onHold: { English: 'On hold', Español: 'En espera' },
   notYetDue: { English: 'Not yet due', Español: 'Aún no vencen' },
