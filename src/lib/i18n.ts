@@ -866,6 +866,7 @@ const translations: Record<string, Record<Lang, string>> = {
     Español: 'Los boletos que compres aparecerán aquí, con los códigos para mostrar en la entrada.' },
   browseEvents: { English: 'Browse events', Español: 'Ver eventos' },
   ticketWord: { English: 'Ticket', Español: 'Boleto' },
+  ticketActive: { English: 'Active', Español: 'Activo' },
   ticketsWord: { English: 'Tickets', Español: 'Boletos' },
   youPaid: { English: 'You paid', Español: 'Pagaste' },
   refundedWord: { English: 'Refunded', Español: 'Reembolsado' },

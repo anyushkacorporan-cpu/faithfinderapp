@@ -11,7 +11,7 @@ import { useTranslation } from '../src/lib/i18n';
 import { useToast } from '../src/components/Toast';
 import { useConfirm } from '../src/components/Confirm';
 import { getEvents } from '../src/lib/eventsStore';
-import { hasEnded } from '../src/lib/eventTime';
+import { hasEnded, startsAtFromText } from '../src/lib/eventTime';
 import { useTickets, syncTicketsFromServer, Ticket } from '../src/lib/ticketStore';
 import {
   fetchMyRefundRequests, requestRefund, escalateRefund, cancelRegistration, RefundRequest,
@@ -54,6 +54,10 @@ export default function MyTicketsScreen() {
   const [requests, setRequests] = useState<RefundRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [asking, setAsking] = useState<Ticket | null>(null);
+  /** Which ticket is open in full. Held by id, not by object, so the
+   *  open ticket redraws when a refund request lands rather than
+   *  showing the copy it was opened with. */
+  const [openId, setOpenId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -132,9 +136,77 @@ export default function MyTicketsScreen() {
   }
 
   /**
-   * One ticket. Lifted out of the list so the upcoming and the past
-   * sections can each draw the same card -- it was inline when there was
-   * only ever one list.
+   * Where this ticket stands, in one word or three.
+   *
+   * The list used to say nothing at all: every card looked identical
+   * whether the ticket was good, waiting on an organiser or already
+   * refunded, and the only way to find out was to read the whole card.
+   *
+   * Solid colours, not tinted ones -- a see-through label on a card was
+   * the complaint that got the event-card badges filled in too.
+   */
+  const statusFor = (ticket: Ticket) => {
+    const request = requestFor(ticket.id);
+    if (ticket.status === 'refunded' || request?.status === 'refunded') {
+      return { label: t('refundedWord'), bg: c.textMuted, fg: '#ffffff' };
+    }
+    if (request?.status === 'declined') {
+      return { label: t('refundDeclined'), bg: c.red, fg: '#ffffff' };
+    }
+    if (request?.status === 'approved') {
+      return { label: t('refundApproved'), bg: c.gold, fg: '#1b1b1b' };
+    }
+    if (request?.status === 'requested') {
+      return { label: t('refundRequested'), bg: c.gold, fg: '#1b1b1b' };
+    }
+    return { label: t('ticketActive'), bg: c.green, fg: '#ffffff' };
+  };
+
+  /**
+   * A row in the list: the event, when, where, and how the ticket stands.
+   *
+   * The whole ticket -- codes, price, policy, refund button -- used to be
+   * inline here, so eight tickets was eight screens of QR codes and no way
+   * to see what you held without scrolling through all of it. Tapping opens
+   * the full ticket instead.
+   */
+  const ticketRow = (ticket: Ticket) => {
+    const liveEvent = getEvents().find(e => e.id === ticket.eventId);
+    const st = statusFor(ticket);
+    // Date and time as the event has them NOW, falling back to the copy
+    // taken at checkout -- same reason as the card below.
+    const when = [liveEvent?.date || ticket.eventDate, liveEvent?.time]
+      .filter(Boolean).join(' \u00b7 ');
+    return (
+      <TouchableOpacity
+        key={ticket.id}
+        style={[s.row, ticket.status === 'refunded' && s.cardSpent]}
+        activeOpacity={0.7}
+        onPress={() => setOpenId(ticket.id)}
+      >
+        <View style={s.rowBody}>
+          <Text style={s.title} numberOfLines={2}>{ticket.eventTitle}</Text>
+          <View style={s.metaRow}>
+            <Ionicons name="calendar-outline" size={14} color={c.textMuted} />
+            <Text style={s.meta} numberOfLines={1}>{when}</Text>
+          </View>
+          {!!ticket.eventLocation && (
+            <View style={s.metaRow}>
+              <Ionicons name="location-outline" size={14} color={c.textMuted} />
+              <Text style={s.meta} numberOfLines={1}>{ticket.eventLocation}</Text>
+            </View>
+          )}
+          <View style={[s.pill, { backgroundColor: st.bg }]}>
+            <Text style={[s.pillTxt, { color: st.fg }]}>{st.label}</Text>
+          </View>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color={c.textMuted} />
+      </TouchableOpacity>
+    );
+  };
+
+  /**
+   * One ticket in full, drawn inside the sheet that a row opens.
    */
   const ticketCard = (ticket: Ticket) => {
     const request = requestFor(ticket.id);
@@ -271,7 +343,7 @@ export default function MyTicketsScreen() {
         )}
 
         {paid && !refunded && !request && (
-          <TouchableOpacity style={s.askBtn} onPress={() => { setAsking(ticket); setReason(''); }}>
+          <TouchableOpacity style={s.askBtn} onPress={() => { setOpenId(null); setAsking(ticket); setReason(''); }}>
             <Text style={s.askTxt}>{t('requestRefund')}</Text>
           </TouchableOpacity>
         )}
@@ -284,7 +356,7 @@ export default function MyTicketsScreen() {
         {!paid && !refunded && !over && (
           <TouchableOpacity
             style={s.askBtn}
-            onPress={() => showConfirm({
+            onPress={() => { setOpenId(null); showConfirm({
               title: t('cancelRegistration'),
               message: t('cancelRegistrationMsg'),
               buttons: [
@@ -295,14 +367,14 @@ export default function MyTicketsScreen() {
                   onPress: () => { void giveUpSeat(ticket); },
                 },
               ],
-            })}
+            }); }}
           >
             <Text style={s.askTxt}>{t('cancelRegistration')}</Text>
           </TouchableOpacity>
         )}
 
         {canEscalate && (
-          <TouchableOpacity style={s.escalateBtn} onPress={() => escalate(request!)}>
+          <TouchableOpacity style={s.escalateBtn} onPress={() => { setOpenId(null); escalate(request!); }}>
             <Text style={s.escalateTxt}>{t('escalateToFourCircle')}</Text>
           </TouchableOpacity>
         )}
@@ -333,8 +405,27 @@ export default function MyTicketsScreen() {
     const ev = getEvents().find(e => e.id === ticket.eventId);
     return !!ev && hasEnded(ev);
   };
-  const upcomingTickets = tickets.filter(t => !ticketIsPast(t));
-  const pastTickets = tickets.filter(ticketIsPast);
+  /**
+   * When the event starts, for ordering. Read from the live event, with
+   * the organiser's typed date and time as the fallback for an event made
+   * before startsAt was recorded. A ticket whose event this device has
+   * never seen sorts last rather than first.
+   */
+  const startOf = (ticket: Ticket) => {
+    const ev = getEvents().find(e => e.id === ticket.eventId);
+    if (!ev) return Number.MAX_SAFE_INTEGER;
+    const iso = ev.startsAt || startsAtFromText(ev.date, ev.time);
+    const at = iso ? Date.parse(iso) : NaN;
+    return Number.isFinite(at) ? at : Number.MAX_SAFE_INTEGER;
+  };
+  // Soonest first above, most recent first below. The store sorts by when
+  // the ticket was bought, which is the one order nobody standing outside a
+  // church cares about.
+  const upcomingTickets = tickets.filter(t => !ticketIsPast(t))
+    .sort((a, b) => startOf(a) - startOf(b));
+  const pastTickets = tickets.filter(ticketIsPast)
+    .sort((a, b) => startOf(b) - startOf(a));
+  const openTicket = openId ? tickets.find(x => x.id === openId) ?? null : null;
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -360,16 +451,36 @@ export default function MyTicketsScreen() {
           </View>
         ) : (
           <>
-            {upcomingTickets.map(ticketCard)}
+            {upcomingTickets.map(ticketRow)}
             {pastTickets.length > 0 && (
               <>
                 <Text style={s.pastHdr}>{tx('Past')}</Text>
-                {pastTickets.map(ticketCard)}
+                {pastTickets.map(ticketRow)}
               </>
             )}
           </>
         )}
       </ScrollView>
+
+      {/* The full ticket */}
+      <Modal
+        visible={!!openTicket}
+        animationType="slide"
+        onRequestClose={() => setOpenId(null)}
+      >
+        <SafeAreaView style={s.root} edges={['top']}>
+          <View style={s.hdr}>
+            <TouchableOpacity style={s.backBtn} onPress={() => setOpenId(null)}>
+              <Ionicons name="close" size={20} color={c.text} />
+            </TouchableOpacity>
+            <Text style={s.hdrTitle}>{t('ticketWord')}</Text>
+            <View style={{ width: 36 }} />
+          </View>
+          <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+            {!!openTicket && ticketCard(openTicket)}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
 
       {/* Asking */}
       <Modal visible={!!asking} transparent animationType="fade" onRequestClose={() => setAsking(null)}>
@@ -427,6 +538,16 @@ function makeStyles(c: ThemeColors) {
       padding: 16, gap: 6,
     },
     cardSpent: { opacity: 0.72 },
+    row: {
+      backgroundColor: c.card, borderRadius: 16, borderWidth: 1, borderColor: c.border,
+      padding: 16, flexDirection: 'row', alignItems: 'center', gap: 10,
+    },
+    rowBody: { flex: 1, gap: 6 },
+    pill: {
+      alignSelf: 'flex-start', borderRadius: 999,
+      paddingHorizontal: 10, paddingVertical: 4, marginTop: 4,
+    },
+    pillTxt: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
     title: { fontSize: 17, fontWeight: '700', color: c.text, marginBottom: 4 },
     metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     meta: { fontSize: 13.5, color: c.textMuted, flex: 1 },
