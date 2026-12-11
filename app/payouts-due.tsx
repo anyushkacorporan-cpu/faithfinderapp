@@ -75,8 +75,8 @@ export default function PayoutsDueScreen() {
   async function release() {
     if (!releasing) return;
     setBusy(true);
-    const { ok, error, retryable, alreadyReleased, payoutId: sent } =
-      await releasePayout(releasing.eventId);
+    const { ok, error, retryable, alreadyReleased, notRecorded, warning,
+            payoutId: sent, amount } = await releasePayout(releasing.eventId);
     setBusy(false);
 
     if (!ok) {
@@ -88,9 +88,24 @@ export default function PayoutsDueScreen() {
     }
 
     setReleasing(null);
+
+    // Sent, and not written down. Shown as a warning rather than a success
+    // because the next thing the reader decides is whether to press the
+    // button again, and the answer is no.
+    if (notRecorded) {
+      showToast(tx('Sent — but not recorded'), warning || '', 'error');
+      void refresh();
+      return;
+    }
+
+    // The server's figure, not this screen's. `payable` here was read when
+    // the list loaded and a refund since then would have changed what was
+    // actually sent -- which is the same reason the amount is not passed TO
+    // the server. Reporting the stale one back would undo that care.
+    const shown = money(typeof amount === 'number' ? amount : releasing.payable);
     showToast(
       alreadyReleased ? tx('Already sent') : tx('Payout sent'),
-      sent ? `${money(releasing.payable)} · ${sent}` : money(releasing.payable),
+      sent ? `${shown} · ${sent}` : shown,
       'success',
     );
     void refresh();

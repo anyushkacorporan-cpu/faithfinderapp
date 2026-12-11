@@ -446,10 +446,22 @@ Deno.serve(async (req) => {
         // Paid out of the organiser's own balance, not the platform's.
         'Stripe-Account': String(due.stripe_account_id),
         // Two taps, a retry, a double-submitted screen: Stripe returns the
-        // first payout rather than making a second. It only holds the key
-        // for 24 hours, which is why the status check above is the real
-        // long-term guard and this is the one for the next few seconds.
-        'Idempotency-Key': `fourcircle_payout_${eventId}`,
+        // first payout rather than making a second.
+        //
+        // Bucketed by the hour, and that is the whole subtlety. Stripe saves
+        // the first response under a key whether it succeeded or FAILED and
+        // keeps it 24 hours, so a key fixed per event replays this morning's
+        // balance_insufficient all afternoon -- long after the funds have
+        // actually cleared -- and the owner cannot tell a stale answer from
+        // a real one.
+        //
+        // An hour is long enough that every accidental double tap lands in
+        // one bucket, and short enough that a deliberate retry later in the
+        // day is a real attempt. The guard that actually prevents paying
+        // twice is the stored 'released' status above, which never expires;
+        // this only has to cover two requests in flight at once.
+        'Idempotency-Key':
+          `fourcircle_payout_${eventId}_${Math.floor(Date.now() / 3_600_000)}`,
       });
 
       // Written after the money moves, deliberately. If this write fails the
@@ -478,8 +490,13 @@ Deno.serve(async (req) => {
           payoutId: String(payout.id ?? ''),
           amount: cents / 100,
           notRecorded: true,
-          error: 'The money was sent, but this could not be written down. ' +
-                 'Do not send it again — check the payout in Stripe first.',
+          // `warning`, not `error`. The client's helper turns any response
+          // carrying `error` into a failure, which made this one surface as
+          // "Stripe refused that payout" -- the exact opposite of what
+          // happened, and an invitation to send it a second time. The one
+          // answer in this function that must not read as a failure.
+          warning: 'The money was sent, but this could not be written down. ' +
+                   'Do not send it again — check the payout in Stripe first.',
         });
       }
 

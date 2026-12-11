@@ -842,6 +842,7 @@ const translations: Record<string, Record<Lang, string>> = {
   tk22: { English: 'Already sent', Español: 'Ya se envió' },
   tk23: { English: 'Not cleared yet', Español: 'Aún no está disponible' },
   tk24: { English: 'Stripe refused that payout', Español: 'Stripe rechazó ese pago' },
+  tk26: { English: 'Sent \u2014 but not recorded', Español: 'Enviado, pero no registrado' },
   tk25: {
     English: 'This sends the money to the organiser\u2019s bank now. It cannot be undone from here.',
     Español: 'Esto envía el dinero al banco del organizador ahora. No se puede deshacer desde aquí.',

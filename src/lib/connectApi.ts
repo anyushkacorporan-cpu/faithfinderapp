@@ -45,16 +45,23 @@ async function call(body: Record<string, unknown>): Promise<{ data?: any; error?
     // Same reasoning as paymentsApi: the function puts a readable message in
     // the body for the failures people actually hit, so reach for that before
     // falling back to something generic.
+    //
+    // The BODY comes back too, not just its message. This returned `{ error }`
+    // alone, which quietly made every extra field a failure carries
+    // unreachable: releasePayout reads `retryable` to tell "the funds have
+    // not settled yet" from a real refusal, and because data was never here
+    // it was always false. The gentler of the two messages could not be
+    // reached at all, for what is the commonest outcome there is.
     const fromBody = (data as any)?.error;
-    if (fromBody) return { error: String(fromBody) };
+    if (fromBody) return { data, error: String(fromBody) };
     try {
       const parsed = await (error as any).context?.json?.();
-      if (parsed?.error) return { error: String(parsed.error) };
+      if (parsed?.error) return { data: parsed, error: String(parsed.error) };
     } catch { /* fall through to the generic message */ }
     return { error: 'Could not reach the payouts service. Please try again.' };
   }
 
-  if (data?.error && !data?.stale) return { error: String(data.error) };
+  if (data?.error && !data?.stale) return { data, error: String(data.error) };
   return { data };
 }
 
@@ -117,6 +124,10 @@ export async function releasePayout(eventId: string): Promise<{
   payoutId?: string;
   amount?: number;
   alreadyReleased?: boolean;
+  /** Sent, but not written down. The one answer that must not read as a
+   *  failure: a second attempt would be a second real payout. */
+  notRecorded?: boolean;
+  warning?: string;
   retryable?: boolean;
   error?: string;
 }> {
@@ -127,6 +138,8 @@ export async function releasePayout(eventId: string): Promise<{
     payoutId: data?.payoutId ? String(data.payoutId) : undefined,
     amount: typeof data?.amount === 'number' ? data.amount : undefined,
     alreadyReleased: data?.alreadyReleased === true,
+    notRecorded: data?.notRecorded === true,
+    warning: data?.warning ? String(data.warning) : undefined,
   };
 }
 
