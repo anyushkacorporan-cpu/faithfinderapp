@@ -360,13 +360,21 @@ Deno.serve(async (req) => {
     // Authorisation, borrowed rather than reinvented. payouts_due ends in
     // `where is_admin()`, so this read comes back empty for anybody who is
     // not FourCircle, and there is one definition of who may do this.
-    const { data: due } = await asCaller
+    const { data: due, error: dueErr } = await asCaller
       .from('payouts_due')
-      .select('event_id, title, payable, status, is_due, open_disputes, ' +
+      .select('event_id, title, payable, status, payout_due_at, open_disputes, ' +
               'stripe_account_id, stripe_payout_id')
       .eq('event_id', eventId)
       .maybeSingle();
 
+    // Told apart on purpose. No row means not an admin, or no such event --
+    // a real answer. An error means the read itself did not work, and
+    // reporting that as "not yours" would send somebody hunting for a
+    // permissions problem that is not there.
+    if (dueErr) {
+      console.error('payouts_due read failed', dueErr.message);
+      return json({ error: 'Could not check that payout. Please try again.' }, 502);
+    }
     if (!due) return json({ error: 'No such payout, or not yours to release.' }, 403);
 
     // Already sent. Answered as success with the existing id rather than as
@@ -377,8 +385,26 @@ Deno.serve(async (req) => {
     if (due.status === 'held') {
       return json({ error: 'That payout is on hold. Take it off hold first.' }, 409);
     }
+    // 'pending' and 'failed' both carry on. A failure here is usually Stripe
+    // being temporarily unable, and the retry is the whole reason the status
+    // is recorded.
+    if (due.status !== 'pending' && due.status !== 'failed') {
+      return json({ error: `That payout is '${due.status}' and cannot be sent.` }, 409);
+    }
     if (!due.stripe_account_id) {
       return json({ error: 'That organiser has not finished setting up payouts.' }, 409);
+    }
+
+    // Payouts here are USD only. events.currency permits CAD, create-event
+    // pins every new event to USD, and the gap between those two is exactly
+    // where a silent mispayment would live. Refused loudly instead.
+    const { data: ev } = await admin
+      .from('events').select('currency').eq('id', eventId).maybeSingle();
+    const eventCurrency = String(ev?.currency ?? 'USD').toUpperCase();
+    if (eventCurrency !== 'USD') {
+      return json({
+        error: `That event sold tickets in ${eventCurrency}. Payouts only handle USD so far — send this one by hand in Stripe.`,
+      }, 409);
     }
 
     const cents = Math.round(Number(due.payable ?? 0) * 100);
@@ -391,13 +417,28 @@ Deno.serve(async (req) => {
       return json({ error: 'That event has an open dispute. Settle it before paying out.' }, 409);
     }
 
-    if (due.is_due !== true) {
+    // The hold, read from the date rather than from the view's `is_due`.
+    //
+    // is_due also requires the status to be 'pending', which was the wrong
+    // thing to gate on here: one transient Stripe failure writes 'failed',
+    // is_due goes false, and this branch then refuses the retry forever --
+    // with the words "not due yet", which would not even be why. A failed
+    // payout is precisely the one that has to be tryable again.
+    const dueAt = due.payout_due_at ? Date.parse(String(due.payout_due_at)) : NaN;
+    if (!Number.isFinite(dueAt)) {
+      return json({ error: 'That event has no end date, so its payout has no due date yet.' }, 409);
+    }
+    if (dueAt > Date.now()) {
       return json({ error: 'That payout is not due yet.' }, 409);
     }
 
     try {
       const payout = await stripe('payouts', 'POST', {
         amount: String(cents),
+        // Hard-coded, and checked above rather than assumed. events.currency
+        // allows CAD and create-event pins it to USD today; the day that
+        // changes, a connected account holds a CAD balance and a payout
+        // asking for USD is the wrong question entirely.
         currency: 'usd',
         'metadata[event_id]': eventId,
         'metadata[event_name]': String(due.title ?? '').slice(0, 500),
@@ -415,7 +456,7 @@ Deno.serve(async (req) => {
       // payout still happened, and the next attempt returns that same payout
       // through the idempotency key and records it then. The opposite order
       // would mark an event paid that Stripe had refused.
-      await admin.from('event_payouts').upsert({
+      const { error: writeErr } = await admin.from('event_payouts').upsert({
         event_id: eventId,
         status: 'released',
         stripe_payout_id: String(payout.id ?? ''),
@@ -424,6 +465,23 @@ Deno.serve(async (req) => {
         note: null,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'event_id' });
+
+      // Said out loud rather than swallowed. The money HAS gone; only the
+      // record of it failed. Left unsaid, the event stays 'pending' on the
+      // due list and somebody sends it again -- and the idempotency key only
+      // covers the next 24 hours, so a week later that second tap is a
+      // second real payout.
+      if (writeErr) {
+        console.error('payout sent but not recorded', eventId, payout.id, writeErr.message);
+        return json({
+          ok: true,
+          payoutId: String(payout.id ?? ''),
+          amount: cents / 100,
+          notRecorded: true,
+          error: 'The money was sent, but this could not be written down. ' +
+                 'Do not send it again — check the payout in Stripe first.',
+        });
+      }
 
       return json({
         ok: true,

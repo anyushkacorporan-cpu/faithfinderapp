@@ -643,3 +643,45 @@ test('funds that have not cleared are a "try later", not a failure', () => {
   assert.ok(insufficient < failedWrite,
     'an uncleared balance falls through to being marked failed');
 });
+
+// ── The three I got wrong the first time ──────────────────────────────────
+//
+// Found by re-reading the release after it was written, not by anything
+// failing. Each of these is recorded here because none of them would show
+// up until somebody's money was already involved.
+
+test('a failed payout can be sent again', () => {
+  // The first version gated on the view's `is_due`, which also requires the
+  // status to be 'pending'. One transient Stripe failure writes 'failed',
+  // is_due goes false, and the retry is then refused FOREVER -- with the
+  // words "not due yet", which is not even the reason. That organiser's
+  // money would have sat in Stripe with no way to release it.
+  assert.doesNotMatch(RELEASE, /due\.is_due !== true/,
+    'the release is gating on is_due again, which strands a failed payout');
+  assert.match(RELEASE, /due\.status !== 'pending' && due\.status !== 'failed'/,
+    "'failed' is no longer a status the release will retry");
+  assert.match(RELEASE, /payout_due_at/,
+    'the hold is no longer read from the due date itself');
+});
+
+test('a payout Stripe made but we failed to write down is reported', () => {
+  // The money has gone; only the record failed. Swallowed, the event stays
+  // on the due list and somebody sends it again -- and the idempotency key
+  // only covers 24 hours, so next week that is a second real payout.
+  assert.match(RELEASE, /const \{ error: writeErr \}/,
+    'the write after a successful payout is unchecked again');
+  assert.match(RELEASE, /notRecorded: true/,
+    'a payout that was sent but not recorded is reported as a plain success');
+});
+
+test('a non-USD event is refused rather than paid in the wrong currency', () => {
+  // events.currency permits CAD; create-event pins new events to USD. The
+  // gap between those two is where a silent mispayment would live.
+  assert.match(RELEASE, /eventCurrency !== 'USD'/,
+    'the payout no longer checks the event currency');
+});
+
+test('a read that fails is not reported as a permissions problem', () => {
+  assert.match(RELEASE, /if \(dueErr\)/,
+    'an error reading payouts_due is indistinguishable from "not yours"');
+});
