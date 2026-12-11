@@ -134,18 +134,36 @@ function json(body: unknown, status = 200) {
   });
 }
 
-/** Stripe's API is form-encoded, and its errors are worth reading. */
-async function stripe(path: string, method: 'GET' | 'POST', form?: Record<string, string>) {
+/**
+ * Stripe's API is form-encoded, and its errors are worth reading.
+ *
+ * `extra` carries the two headers a payout needs. Stripe-Account runs the
+ * call against a connected account rather than the platform, and
+ * Idempotency-Key is what stops a double tap sending somebody's money twice.
+ */
+async function stripe(
+  path: string,
+  method: 'GET' | 'POST',
+  form?: Record<string, string>,
+  extra?: Record<string, string>,
+) {
   const res = await fetch(`https://api.stripe.com/v1/${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${STRIPE_SECRET}`,
       'Content-Type': 'application/x-www-form-urlencoded',
+      ...(extra ?? {}),
     },
     body: form ? new URLSearchParams(form).toString() : undefined,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data?.error?.message || `Stripe ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(data?.error?.message || `Stripe ${res.status}`);
+    // Carried so the caller can tell "the money has not settled yet" apart
+    // from a real failure. They read very differently to a person.
+    (err as Error & { code?: string }).code = String(data?.error?.code ?? '');
+    throw err;
+  }
   return data;
 }
 
@@ -319,6 +337,123 @@ Deno.serve(async (req) => {
       return json({ url: String(link.url) });
     } catch (err) {
       return json({ error: String((err as Error).message || 'Could not open Stripe.') }, 502);
+    }
+  }
+
+  // ── Actually sending an organiser their money ────────────────────────────
+  //
+  // The step that was missing. A destination charge moves the ticket price
+  // into the organiser's Stripe balance the moment the card clears, and
+  // every connected account here is set to a MANUAL payout schedule on
+  // purpose (see 'status' above), so Stripe will never move it on to their
+  // bank by itself. Until this existed, nothing else did either: the owner's
+  // "Mark released" button wrote a row in event_payouts and no money left
+  // Stripe, ever.
+  //
+  // The hold is deliberate -- it stops an organiser taking three thousand
+  // dollars for an event that never happens -- but a hold with no release is
+  // just keeping their money.
+  if (action === 'payout_release') {
+    const eventId = String(body.eventId ?? '');
+    if (!eventId) return json({ error: 'Missing event.' }, 400);
+
+    // Authorisation, borrowed rather than reinvented. payouts_due ends in
+    // `where is_admin()`, so this read comes back empty for anybody who is
+    // not FourCircle, and there is one definition of who may do this.
+    const { data: due } = await asCaller
+      .from('payouts_due')
+      .select('event_id, title, payable, status, is_due, open_disputes, ' +
+              'stripe_account_id, stripe_payout_id')
+      .eq('event_id', eventId)
+      .maybeSingle();
+
+    if (!due) return json({ error: 'No such payout, or not yours to release.' }, 403);
+
+    // Already sent. Answered as success with the existing id rather than as
+    // an error: the caller wanted this event paid, and it is.
+    if (due.status === 'released') {
+      return json({ ok: true, alreadyReleased: true, payoutId: due.stripe_payout_id ?? null });
+    }
+    if (due.status === 'held') {
+      return json({ error: 'That payout is on hold. Take it off hold first.' }, 409);
+    }
+    if (!due.stripe_account_id) {
+      return json({ error: 'That organiser has not finished setting up payouts.' }, 409);
+    }
+
+    const cents = Math.round(Number(due.payable ?? 0) * 100);
+    if (!(cents > 0)) return json({ error: 'There is nothing to send for that event.' }, 409);
+
+    // Money that may have to come back is money that should not go out. A
+    // dispute reverses the charge, and a payout already in a bank account
+    // cannot be reversed with it -- the platform would be left covering it.
+    if (Number(due.open_disputes ?? 0) > 0) {
+      return json({ error: 'That event has an open dispute. Settle it before paying out.' }, 409);
+    }
+
+    if (due.is_due !== true) {
+      return json({ error: 'That payout is not due yet.' }, 409);
+    }
+
+    try {
+      const payout = await stripe('payouts', 'POST', {
+        amount: String(cents),
+        currency: 'usd',
+        'metadata[event_id]': eventId,
+        'metadata[event_name]': String(due.title ?? '').slice(0, 500),
+      }, {
+        // Paid out of the organiser's own balance, not the platform's.
+        'Stripe-Account': String(due.stripe_account_id),
+        // Two taps, a retry, a double-submitted screen: Stripe returns the
+        // first payout rather than making a second. It only holds the key
+        // for 24 hours, which is why the status check above is the real
+        // long-term guard and this is the one for the next few seconds.
+        'Idempotency-Key': `fourcircle_payout_${eventId}`,
+      });
+
+      // Written after the money moves, deliberately. If this write fails the
+      // payout still happened, and the next attempt returns that same payout
+      // through the idempotency key and records it then. The opposite order
+      // would mark an event paid that Stripe had refused.
+      await admin.from('event_payouts').upsert({
+        event_id: eventId,
+        status: 'released',
+        stripe_payout_id: String(payout.id ?? ''),
+        amount: cents / 100,
+        released_at: new Date().toISOString(),
+        note: null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'event_id' });
+
+      return json({
+        ok: true,
+        payoutId: String(payout.id ?? ''),
+        amount: cents / 100,
+        arrivalDate: payout.arrival_date ?? null,
+      });
+    } catch (err) {
+      const e = err as Error & { code?: string };
+
+      // The expected one, and not a fault. Stripe holds new accounts' funds
+      // for days before they are available to pay out, so an event that
+      // ended this morning often cannot be settled this afternoon. Left as
+      // 'pending' so it can simply be tried again later.
+      if (e.code === 'balance_insufficient') {
+        return json({
+          error: "That money has not cleared Stripe yet. It usually takes a couple of days after the sale. Try again then.",
+          retryable: true,
+        }, 409);
+      }
+
+      await admin.from('event_payouts').upsert({
+        event_id: eventId,
+        status: 'failed',
+        amount: cents / 100,
+        note: String(e.message ?? '').slice(0, 500),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'event_id' });
+
+      return json({ error: String(e.message || 'Stripe refused that payout.') }, 502);
     }
   }
 

@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Modal,
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal,
   ActivityIndicator, Linking,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors, ThemeColors } from '../src/lib/theme';
 import { useTranslation } from '../src/lib/i18n';
 import { useToast } from '../src/components/Toast';
+import { releasePayout } from '../src/lib/connectApi';
 import { fetchPayoutsDue, markPayout, amIAdmin, PayoutDue } from '../src/lib/refundsApi';
 import { KeyboardScreen, KEYBOARD_SCROLL_PROPS } from '../src/components/KeyboardScreen';
 
@@ -44,7 +45,6 @@ export default function PayoutsDueScreen() {
   const [rows, setRows] = useState<PayoutDue[]>([]);
   const [loading, setLoading] = useState(true);
   const [releasing, setReleasing] = useState<PayoutDue | null>(null);
-  const [payoutId, setPayoutId] = useState('');
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -60,18 +60,39 @@ export default function PayoutsDueScreen() {
 
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
+  /**
+   * Sends the money, rather than noting that somebody else did.
+   *
+   * This used to write 'released' into event_payouts and ask the owner to
+   * paste in a payout id they had made by hand in the Stripe dashboard. The
+   * row said paid and no money had moved -- and since every connected
+   * account is on a manual payout schedule, none ever would.
+   *
+   * No amount is passed. The server reads payouts_due for itself, because
+   * the number on this screen could be stale and this is the one button in
+   * the app that moves somebody else's money.
+   */
   async function release() {
     if (!releasing) return;
     setBusy(true);
-    const { ok, error } = await markPayout(releasing.eventId, 'released', {
-      stripePayoutId: payoutId.trim() || undefined,
-      amount: releasing.payable,
-    });
+    const { ok, error, retryable, alreadyReleased, payoutId: sent } =
+      await releasePayout(releasing.eventId);
     setBusy(false);
-    if (!ok) { showToast(tx('Could not record it'), error || '', 'error'); return; }
+
+    if (!ok) {
+      showToast(
+        retryable ? tx('Not cleared yet') : tx('Stripe refused that payout'),
+        error || '', retryable ? 'info' : 'error',
+      );
+      return;
+    }
+
     setReleasing(null);
-    setPayoutId('');
-    showToast(tx('Marked as released'), '', 'success');
+    showToast(
+      alreadyReleased ? tx('Already sent') : tx('Payout sent'),
+      sent ? `${money(releasing.payable)} · ${sent}` : money(releasing.payable),
+      'success',
+    );
     void refresh();
   }
 
@@ -159,7 +180,7 @@ export default function PayoutsDueScreen() {
             <TouchableOpacity
               style={[s.primaryBtn, r.payable <= 0 && { opacity: 0.4 }]}
               disabled={r.payable <= 0}
-              onPress={() => { setReleasing(r); setPayoutId(''); }}
+              onPress={() => setReleasing(r)}
             >
               <Text style={s.primaryTxt}>{t('markReleased')}</Text>
             </TouchableOpacity>
@@ -227,21 +248,18 @@ export default function PayoutsDueScreen() {
             <Text style={s.sheetBody}>
               {releasing ? `${releasing.title} · ${money(releasing.payable)}` : ''}
             </Text>
-            <Text style={s.sheetNote}>{t('markReleasedNote')}</Text>
-            <TextInput
-              style={s.input}
-              placeholder="po_..."
-              placeholderTextColor={c.placeholder}
-              value={payoutId}
-              onChangeText={setPayoutId}
-              autoCapitalize="none"
-            />
+            {/* The id box is gone: it existed so the owner could paste in a
+                payout they had already made by hand, and the server makes
+                the payout now and records the real id itself. */}
+            <Text style={s.sheetNote}>
+              {tx('This sends the money to the organiser’s bank now. It cannot be undone from here.')}
+            </Text>
             <TouchableOpacity
               style={[s.sendBtn, busy && { opacity: 0.6 }]}
               disabled={busy}
               onPress={release}
             >
-              <Text style={s.sendTxt}>{busy ? tx('Saving…') : t('save')}</Text>
+              <Text style={s.sendTxt}>{busy ? tx('Sending…') : tx('Send the money')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.cancelBtn} onPress={() => setReleasing(null)}>
               <Text style={s.cancelTxt}>{t('cancel')}</Text>

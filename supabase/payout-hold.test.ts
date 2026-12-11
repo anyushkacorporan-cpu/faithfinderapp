@@ -566,3 +566,80 @@ test('the readable alphabet has nothing ambiguous in it', () => {
   }
   assert.equal(m![1].length, 32, 'a byte % 32 is only unbiased for exactly 32');
 });
+
+// ── Actually sending the money ────────────────────────────────────────────
+//
+// The release is a few lines in an edge function that node cannot import, so
+// these read it as source. That is a weaker check than running it, and worth
+// saying plainly. It is also the only check there is on the one button in
+// this app that moves somebody else's money out of Stripe, and each of these
+// invariants is one that would cost a real organiser real money to get wrong.
+
+const CONNECT = readFileSync(join(here, 'functions', 'connect', 'index.ts'), 'utf8');
+const RELEASE = CONNECT.slice(CONNECT.indexOf("action === 'payout_release'"));
+
+test('the amount comes from the server, never from the request', () => {
+  // body.eventId is the only thing taken from the caller. If an amount ever
+  // arrives this way, anybody who can reach the function can name their own
+  // figure, and `payable` stops being the thing that decides.
+  assert.match(RELEASE, /Number\(due\.payable/,
+    'the payout amount is no longer read from payouts_due');
+  assert.doesNotMatch(RELEASE, /body\.(amount|payable|cents)/,
+    'an amount is being taken from the request body');
+});
+
+test('authorisation is the admin-only view, not a second hand-rolled rule', () => {
+  // payouts_due ends in `where is_admin()`. Reading it as the caller means a
+  // non-admin gets no row and the function stops, with one definition of who
+  // may do this rather than two that can drift apart.
+  assert.match(RELEASE, /asCaller[\s\S]{0,80}?from\('payouts_due'\)/,
+    'the release no longer reads payouts_due as the caller');
+});
+
+test('it pays out of the organiser’s balance, not the platform’s', () => {
+  // Without Stripe-Account this takes the money from FourCircle instead,
+  // which would pay the organiser twice over: once by transfer, once again
+  // out of the platform's own funds.
+  assert.match(RELEASE, /'Stripe-Account': String\(due\.stripe_account_id\)/,
+    'the payout is not scoped to the connected account');
+});
+
+test('two taps cannot send the money twice', () => {
+  assert.match(RELEASE, /'Idempotency-Key': `fourcircle_payout_\$\{eventId\}`/,
+    'the payout has no idempotency key');
+  // Stripe only keeps a key for 24 hours, so the stored status is the guard
+  // that lasts. Both, or a release a week later pays again.
+  assert.match(RELEASE, /due\.status === 'released'/,
+    'nothing checks whether this event was already paid');
+});
+
+test('an open dispute stops the money leaving', () => {
+  // A dispute reverses the charge. Money already in somebody's bank account
+  // does not come back with it, and the platform covers the difference.
+  assert.match(RELEASE, /open_disputes[\s\S]{0,200}?\) > 0/,
+    'an event with an open dispute can still be paid out');
+});
+
+test('the row is written after Stripe answers, not before', () => {
+  // Marking it released first would, on a Stripe failure, leave an event
+  // recorded as paid that nobody was paid for -- and nothing would retry it.
+  // This way round the worst case is a payout Stripe made and we did not
+  // record, which the idempotency key lets the next attempt pick up.
+  const stripeCall = RELEASE.indexOf("stripe('payouts', 'POST'");
+  const dbWrite = RELEASE.indexOf("status: 'released'");
+  assert.ok(stripeCall > -1, 'the payout call is gone');
+  assert.ok(dbWrite > -1, 'the released row is gone');
+  assert.ok(stripeCall < dbWrite,
+    'event_payouts is marked released before Stripe has agreed to it');
+});
+
+test('funds that have not cleared are a "try later", not a failure', () => {
+  // The ordinary case for an event that ended this morning. Recording it as
+  // failed would take it off the due list and nobody would ever send it.
+  assert.match(RELEASE, /balance_insufficient/,
+    'the not-yet-settled case is not handled separately');
+  const insufficient = RELEASE.indexOf('balance_insufficient');
+  const failedWrite = RELEASE.indexOf("status: 'failed'");
+  assert.ok(insufficient < failedWrite,
+    'an uncleared balance falls through to being marked failed');
+});
