@@ -79,3 +79,72 @@ test('the delete action is still only rendered as a swipe action', () => {
   assert.match(src, /renderRightActions=\{\(_progress, translation\)/,
     'delete is no longer a swipe action');
 });
+
+/** #rrggbb -> [r,g,b]. */
+function rgb(hex: string): [number, number, number] {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  assert.ok(m, 'not a hex colour: ' + hex);
+  return [parseInt(m![1], 16), parseInt(m![2], 16), parseInt(m![3], 16)];
+}
+
+/** The theme's own `card` value for each theme, read from theme.ts. */
+function cardColours(): { light: string; dark: string } {
+  const src = readFileSync(join(here, 'theme.ts'), 'utf8');
+  const hits = [...src.matchAll(/^\s*card: '(#[0-9a-f]{6})',/gim)].map(m => m[1]);
+  assert.equal(hits.length, 2, 'expected one card colour per theme, got ' + hits.length);
+  return { light: hits[0], dark: hits[1] };
+}
+
+test('an unread row is visibly different from a read one', () => {
+  // It was the screen's gold at 4%, which over white comes out #fdfcf9: a
+  // difference of two to six values per channel, which is no difference at
+  // all. The dot beside the title was carrying the whole distinction.
+  const m = /notifRowUnread:\{backgroundColor:c\.isDark\?'(#[0-9a-f]{6})':'(#[0-9a-f]{6})'\}/i
+    .exec(screen());
+  assert.ok(m, 'the unread background is not a pair of per-theme hex colours');
+  const unread = { dark: m![1], light: m![2] };
+  const card = cardColours();
+
+  for (const theme of ['light', 'dark'] as const) {
+    const a = rgb(card[theme]);
+    const b = rgb(unread[theme]);
+    const total = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+    // The old value scored 11 in light mode. 25 is comfortably above that
+    // and still well short of a block of colour.
+    assert.ok(total >= 25,
+      theme + ' unread tint is only ' + total + ' away from the row behind it '
+      + '(' + card[theme] + ' vs ' + unread[theme] + ')');
+    // And not so far that it stops looking like the same screen.
+    assert.ok(total <= 140, theme + ' unread tint is a block of colour (' + total + ')');
+  }
+});
+
+test('the unread dot is still there as well as the tint', () => {
+  // Two signals, not one: the tint is gentle by design and a dot survives
+  // being looked at on a bright pavement.
+  const src = screen();
+  assert.match(src, /\{!n\.read && <View style=\{s\.unreadDot\} \/>\}/,
+    'the unread dot is gone');
+  assert.match(style('unreadDot'), /backgroundColor:c\.gold/, 'the dot lost its colour');
+});
+
+test('tapping a notification marks it read', () => {
+  const src = screen();
+  const fn = src.slice(src.indexOf('function handleNotifTap'));
+  assert.match(fn.slice(0, fn.indexOf('\n  }')), /markRead\(notif\.id\)/,
+    'tapping a notification no longer marks it read');
+});
+
+test('Clear all asks before emptying the list', () => {
+  // It asked nothing and there is no undo, with the button a thumb's width
+  // from Mark all read.
+  const src = screen();
+  assert.doesNotMatch(src, /onPress=\{clearAllNotifications\}/,
+    'Clear all fires straight away again');
+  assert.match(src, /title: t\('clearAllNotificationsQ'\)/, 'no confirmation title');
+  assert.match(src, /style: 'destructive', onPress: clearAllNotifications/,
+    'confirming does not actually clear');
+  assert.match(src, /\{ text: t\('cancel'\), style: 'cancel' \}/, 'no way to back out');
+  // Mark all read is not destructive and keeps acting at once.
+  assert.match(src, /onPress=\{markAllRead\}/, 'Mark all read grew a prompt it does not need');
+});

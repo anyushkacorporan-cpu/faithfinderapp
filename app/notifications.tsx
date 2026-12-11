@@ -17,6 +17,7 @@ import { useNotifications, useUnreadCount, markRead, markAllRead, clearAllNotifi
   syncNotificationsFromServer } from '../src/lib/notificationsStore';
 import { useTranslation } from '../src/lib/i18n';
 import { useProfile } from '../src/lib/profilesStore';
+import { useConfirm } from '../src/components/Confirm';
 
 const TYPE_KEYS: Record<string, string> = {
   like: 'typeLike', church_post: 'typeChurchPost', event: 'typeEvent',
@@ -138,6 +139,7 @@ export default function NotificationsScreen() {
   const c = useThemeColors();
   const s = makeStyles(c);
   const { t } = useTranslation();
+  const { showConfirm } = useConfirm();
   const notifications = useNotifications();
   const unread = useUnreadCount();
 
@@ -192,7 +194,16 @@ export default function NotificationsScreen() {
             </TouchableOpacity>
           )}
           {notifications.length > 0 && (
-            <TouchableOpacity style={s.clearAllBtn} onPress={clearAllNotifications}>
+            /* It asked nothing and emptied the list. There is no undo, and
+               the button sits a thumb's width from Mark all read. */
+            <TouchableOpacity style={s.clearAllBtn} onPress={() => showConfirm({
+              title: t('clearAllNotificationsQ'),
+              message: t('clearAllNotificationsMsg'),
+              buttons: [
+                { text: t('cancel'), style: 'cancel' },
+                { text: t('clearAll'), style: 'destructive', onPress: clearAllNotifications },
+              ],
+            })}>
               <Text style={s.clearAllTxt}>{t('clearAll')}</Text>
             </TouchableOpacity>
           )}
@@ -270,9 +281,18 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     backgroundColor:c.card,borderBottomWidth:1,borderBottomColor:c.cardAlt},
   deleteAction:{backgroundColor:'#ef4444',justifyContent:'center',alignItems:'center',width:80,gap:4},
   deleteActionTxt:{color:'#fff',fontSize:11,fontWeight:'700'},
-  // The same gold wash as before, but mixed down rather than laid over:
-  // 4% of anything is a window too, and this one has to cover the button.
-  notifRowUnread:{backgroundColor:c.isDark?'#222125':'#fdfcf9'},
+  /*
+    * Unread, visibly.
+    *
+    * This was the screen's gold at 4%, which over white is #fdfcf9 -- a
+    * difference of two values in each channel, which is no difference at
+    * all. The dot beside the title was carrying the whole distinction on
+    * its own. Same gold, mixed down to 12%, which reads as a tint rather
+    * than as a smudge; opaque because an unread row replaces the
+    * background outright rather than layering, and it has to cover the
+    * delete action behind it.
+    */
+  notifRowUnread:{backgroundColor:c.isDark?'#312d2c':'#f9f5ee'},
   notifIconWrap:{width:46,height:46,borderRadius:14,alignItems:'center',justifyContent:'center',flexShrink:0},
   notifAvatarWrap:{width:46,height:46,flexShrink:0},
   notifAvatar:{width:46,height:46,borderRadius:23,overflow:'hidden',alignItems:'center',justifyContent:'center'},

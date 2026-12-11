@@ -418,6 +418,8 @@ const translations: Record<string, Record<Lang, string>> = {
   // Notifications screen
   markAllRead: { English: 'Mark all read', Español: 'Marcar todo como leído' },
   clearAll: { English: 'Clear all', Español: 'Borrar todo' },
+  clearAllNotificationsQ: { English: 'Clear all notifications?', Español: '¿Borrar todas las notificaciones?' },
+  clearAllNotificationsMsg: { English: 'This cannot be undone.', Español: 'Esto no se puede deshacer.' },
   noNotificationsYet: { English: 'No notifications yet', Español: 'Aún no hay notificaciones' },
   typeLike: { English: 'Like', Español: 'Me gusta' },
   typeChurchPost: { English: 'Church Post', Español: 'Publicación de Iglesia' },
