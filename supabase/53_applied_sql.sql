@@ -90,56 +90,28 @@ alter view pending_sql set (security_invoker = on);
 
 -- ── The catalogue, as of this file ────────────────────────────────────────
 insert into known_sql (filename) values
-  ('01_churches.sql'),
-  ('02_church_photos.sql'),
-  ('03_profiles.sql'),
-  ('04_dev_autoconfirm.sql'),
-  ('06_moderation.sql'),
-  ('07_posts.sql'),
-  ('08_avatars.sql'),
-  ('09_connections.sql'),
-  ('10_events.sql'),
-  ('11_payments.sql'),
-  ('12_post_images.sql'),
-  ('13_notifications.sql'),
-  ('14_fix_like_counts.sql'),
-  ('15_notification_prefs.sql'),
-  ('16_saved_and_hidden.sql'),
-  ('17_more_notifications.sql'),
-  ('18_processing_fee.sql'),
-  ('19_security_advisor.sql'),
-  ('20_function_search_path.sql'),
-  ('21_data_api_grants.sql'),
-  ('22_saved_churches.sql'),
-  ('23_church_photos_editable.sql'),
-  ('24_search_performance.sql'),
-  ('25_church_profile_cover.sql'),
-  ('26_stripe_connect.sql'),
-  ('27_waitlist.sql'),
-  ('28_waitlist_welcome.sql'),
-  ('29_waitlist_unsubscribe.sql'),
-  ('30_admin.sql'),
-  ('31_fee_change.sql'),
-  ('32_refunds.sql'),
-  ('33_payouts.sql'),
-  ('34_payout_business_days.sql'),
-  ('35_claims.sql'),
-  ('36_free_tickets_only.sql'),
-  ('37_event_fees_server_side.sql'),
-  ('38_update_policies.sql'),
-  ('39_author_identity.sql'),
-  ('40_drop_reopened_policy.sql'),
-  ('41_event_timezone.sql'),
-  ('42_registration_window.sql'),
-  ('43_event_change_log.sql'),
-  ('44_checkin.sql'),
-  ('45_spatial_ref_sys_note.sql'),
-  ('46_tickets_per_user.sql'),
-  ('47_checkin_detail.sql'),
-  ('48_ticket_mail_queue.sql'),
-  ('49_refund_mail.sql'),
-  ('50_admin_reads_tickets.sql'),
-  ('51_banner_crop.sql')
+  ('01_churches.sql'), ('02_church_photos.sql'), ('03_profiles.sql'),
+  ('04_dev_autoconfirm.sql'), ('06_moderation.sql'), ('07_posts.sql'),
+  ('08_avatars.sql'), ('09_connections.sql'), ('10_events.sql'),
+  ('11_payments.sql'), ('12_post_images.sql'), ('13_notifications.sql'),
+  ('14_fix_like_counts.sql'), ('15_notification_prefs.sql'),
+  ('16_saved_and_hidden.sql'), ('17_more_notifications.sql'),
+  ('18_processing_fee.sql'), ('19_security_advisor.sql'),
+  ('20_function_search_path.sql'), ('21_data_api_grants.sql'),
+  ('22_saved_churches.sql'), ('23_church_photos_editable.sql'),
+  ('24_search_performance.sql'), ('25_church_profile_cover.sql'),
+  ('26_stripe_connect.sql'), ('27_waitlist.sql'),
+  ('28_waitlist_welcome.sql'), ('29_waitlist_unsubscribe.sql'),
+  ('30_admin.sql'), ('31_fee_change.sql'), ('32_refunds.sql'),
+  ('33_payouts.sql'), ('34_payout_business_days.sql'), ('35_claims.sql'),
+  ('36_free_tickets_only.sql'), ('37_event_fees_server_side.sql'),
+  ('38_update_policies.sql'), ('39_author_identity.sql'),
+  ('40_drop_reopened_policy.sql'), ('41_event_timezone.sql'),
+  ('42_registration_window.sql'), ('43_event_change_log.sql'),
+  ('44_checkin.sql'), ('45_spatial_ref_sys_note.sql'),
+  ('46_tickets_per_user.sql'), ('47_checkin_detail.sql'),
+  ('48_ticket_mail_queue.sql'), ('49_refund_mail.sql'),
+  ('50_admin_reads_tickets.sql'), ('51_banner_crop.sql')
 on conflict (filename) do nothing;
 
 -- ── Backfill ──────────────────────────────────────────────────────────────
@@ -150,60 +122,57 @@ on conflict (filename) do nothing;
 -- those files ran. 50 onwards is left out on purpose -- those are the ones
 -- actually in doubt, so they stay in pending_sql until each records itself.
 insert into applied_sql (filename) values
-  ('01_churches.sql'),
-  ('02_church_photos.sql'),
-  ('03_profiles.sql'),
-  ('04_dev_autoconfirm.sql'),
-  ('06_moderation.sql'),
-  ('07_posts.sql'),
-  ('08_avatars.sql'),
-  ('09_connections.sql'),
-  ('10_events.sql'),
-  ('11_payments.sql'),
-  ('12_post_images.sql'),
-  ('13_notifications.sql'),
-  ('14_fix_like_counts.sql'),
-  ('15_notification_prefs.sql'),
-  ('16_saved_and_hidden.sql'),
-  ('17_more_notifications.sql'),
-  ('18_processing_fee.sql'),
-  ('19_security_advisor.sql'),
-  ('20_function_search_path.sql'),
-  ('21_data_api_grants.sql'),
-  ('22_saved_churches.sql'),
-  ('23_church_photos_editable.sql'),
-  ('24_search_performance.sql'),
-  ('25_church_profile_cover.sql'),
-  ('26_stripe_connect.sql'),
-  ('27_waitlist.sql'),
-  ('28_waitlist_welcome.sql'),
-  ('29_waitlist_unsubscribe.sql'),
-  ('30_admin.sql'),
-  ('31_fee_change.sql'),
-  ('32_refunds.sql'),
-  ('33_payouts.sql'),
-  ('34_payout_business_days.sql'),
-  ('35_claims.sql'),
-  ('36_free_tickets_only.sql'),
-  ('37_event_fees_server_side.sql'),
-  ('38_update_policies.sql'),
-  ('39_author_identity.sql'),
-  ('40_drop_reopened_policy.sql'),
-  ('41_event_timezone.sql'),
-  ('42_registration_window.sql'),
-  ('43_event_change_log.sql'),
-  ('44_checkin.sql'),
-  ('45_spatial_ref_sys_note.sql'),
-  ('46_tickets_per_user.sql'),
-  ('47_checkin_detail.sql'),
-  ('48_ticket_mail_queue.sql'),
-  ('49_refund_mail.sql')
+  ('01_churches.sql'), ('02_church_photos.sql'), ('03_profiles.sql'),
+  ('04_dev_autoconfirm.sql'), ('06_moderation.sql'), ('07_posts.sql'),
+  ('08_avatars.sql'), ('09_connections.sql'), ('10_events.sql'),
+  ('11_payments.sql'), ('12_post_images.sql'), ('13_notifications.sql'),
+  ('14_fix_like_counts.sql'), ('15_notification_prefs.sql'),
+  ('16_saved_and_hidden.sql'), ('17_more_notifications.sql'),
+  ('18_processing_fee.sql'), ('19_security_advisor.sql'),
+  ('20_function_search_path.sql'), ('21_data_api_grants.sql'),
+  ('22_saved_churches.sql'), ('23_church_photos_editable.sql'),
+  ('24_search_performance.sql'), ('25_church_profile_cover.sql'),
+  ('26_stripe_connect.sql'), ('27_waitlist.sql'),
+  ('28_waitlist_welcome.sql'), ('29_waitlist_unsubscribe.sql'),
+  ('30_admin.sql'), ('31_fee_change.sql'), ('32_refunds.sql'),
+  ('33_payouts.sql'), ('34_payout_business_days.sql'), ('35_claims.sql'),
+  ('36_free_tickets_only.sql'), ('37_event_fees_server_side.sql'),
+  ('38_update_policies.sql'), ('39_author_identity.sql'),
+  ('40_drop_reopened_policy.sql'), ('41_event_timezone.sql'),
+  ('42_registration_window.sql'), ('43_event_change_log.sql'),
+  ('44_checkin.sql'), ('45_spatial_ref_sys_note.sql'),
+  ('46_tickets_per_user.sql'), ('47_checkin_detail.sql'),
+  ('48_ticket_mail_queue.sql'), ('49_refund_mail.sql')
 on conflict (filename) do nothing;
 
 -- ── Access ────────────────────────────────────────────────────────────────
 -- Nobody using the app has any business reading these, so: admins only.
 -- 19_security_advisor.sql exists because tables without RLS are a hole, and
 -- these are no exception just because they hold filenames.
+-- ── 50 and 51, by evidence rather than by assumption ──────────────────────
+--
+-- These two are not in the backfill above, because they are the ones
+-- actually in doubt. But each of them ends with a self-recording line that
+-- is guarded on mark_applied() existing -- so if they were pasted BEFORE
+-- this file, as they were on the first database to get all three, that line
+-- correctly did nothing and they look outstanding when they are not.
+--
+-- So look for what they do rather than take anybody's word: 50 creates a
+-- policy, 51 adds a column. If the work is there, record it. If it is not,
+-- this does nothing and pending_sql goes on asking for them, which is the
+-- answer that keeps being useful.
+do $$
+begin
+  if exists (select 1 from pg_policies
+             where tablename = 'tickets' and policyname = 'tickets_select_admin') then
+    perform mark_applied('50_admin_reads_tickets.sql');
+  end if;
+  if exists (select 1 from information_schema.columns
+             where table_name = 'events' and column_name = 'banner_crop') then
+    perform mark_applied('51_banner_crop.sql');
+  end if;
+end $$;
+
 alter table known_sql   enable row level security;
 alter table applied_sql enable row level security;
 

@@ -207,3 +207,23 @@ test('the row reads avatar, then text, then type tag, then time', () => {
     at = next;
   }
 });
+
+test("the person's name opens them, as well as their photo", () => {
+  // She asked for "the person's or church's name or profile picture". The
+  // photo was done; the name was not, because it lives inside the title
+  // string. compose() in notificationsApi builds every actor-bearing title
+  // as "<name> did something", so it can be lifted off the front.
+  const src = screen();
+  assert.match(src, /n\.title\.startsWith\(n\.actorName\)/,
+    'the name is not separated from the rest of the title');
+  assert.match(src, /<Text style=\{s\.notifName\} onPress=\{\(\) => openActor\(n\)\}>/,
+    'the name is not tappable');
+  assert.match(src, /\{n\.title\.slice\(n\.actorName\.length\)\}/,
+    'the rest of the title is dropped');
+  // Nested, so the sentence wraps as one sentence rather than two boxes.
+  assert.match(src, /<Text style=\{s\.notifTitle\} numberOfLines=\{2\}>\s*\{!!n\.actorName/,
+    'the name is not nested inside the title');
+  // A title that does not start with the name, or has no actor, is
+  // unchanged -- event_cancelled and verification have no actor at all.
+  assert.match(src, /\) : n\.title\}/, 'there is no fallback for an actorless title');
+});
