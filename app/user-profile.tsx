@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Image, Dimensions, Modal, FlatList } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Image, Dimensions, Modal, FlatList, ActivityIndicator } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -94,9 +94,26 @@ export default function OtherUserProfileScreen() {
    * back to the route exactly as it did before. Nothing here needs to know
    * which it was.
    */
+  /**
+   * Whether the question "what kind of account is this?" has been answered.
+   *
+   * Not just cosmetic: until the fetch lands, the only thing the screen has
+   * to go on is the route, and the route is wrong often enough that this
+   * whole round of work exists. Drawing first and correcting after is what
+   * produced the flash of a person's profile before a church's.
+   */
+  const [resolved, setResolved] = useState(false);
   useEffect(() => {
-    if (isSelf) return;
-    void fetchProfileIntoDirectory(params.authorId);
+    if (isSelf) { setResolved(true); return; }
+    // Nothing to ask about: an old post carrying only a name. The route is
+    // all there is, so there is nothing to wait for.
+    if (!params.authorId) { setResolved(true); return; }
+    let alive = true;
+    void (async () => {
+      await fetchProfileIntoDirectory(params.authorId);
+      if (alive) setResolved(true);
+    })();
+    return () => { alive = false; };
   }, [params.authorId, isSelf]);
 
   /*
@@ -118,17 +135,32 @@ export default function OtherUserProfileScreen() {
    * a better reason to stay than a route parameter was.
    */
   const claimedChurchId = snapshot?.claimedChurchId;
+  /*
+   * Which id the church page should be opened under.
+   *
+   * A claimed listing wins, because that is the identity the Churches tab
+   * uses and saving or following the church from either place should mean
+   * the same thing. Without one, the account's own id -- no directory row
+   * exists to collide with, so there is nothing to disagree with.
+   *
+   * This used to require the claimed listing, which was wrong: "is a
+   * church" and "has an OSM row behind it" are different questions, and
+   * only the first one decides which layout to draw. A church that went
+   * through register-church rather than claim-church has no listing --
+   * submitVerification() is called there with no argument -- and was left
+   * on the person layout for it, with its own name, a pending verification
+   * and a public profile. church-detail does not need the listing: it
+   * matches posts on the church's NAME as well as a place id, so the posts
+   * come through either way.
+   */
+  const churchPageId = claimedChurchId ? 'db_' + claimedChurchId : (params.authorId || '');
   useEffect(() => {
-    if (isSelf || !isChurch || !claimedChurchId) return;
+    if (isSelf || !isChurch || !churchPageId) return;
     router.replace({
       pathname: '/church-detail',
-      params: {
-        // The same id shape the Churches tab uses for a directory church.
-        id: 'db_' + claimedChurchId,
-        name: snapshot?.name || displayName,
-      },
+      params: { id: churchPageId, name: snapshot?.name || displayName },
     });
-  }, [isSelf, isChurch, claimedChurchId]);
+  }, [isSelf, isChurch, churchPageId]);
   const view = {
     cover:        isSelf ? currentUser.coverPhoto   : snapshot?.cover,
     photo:        isSelf ? currentUser.profilePhoto : (snapshot?.photo || params.photo),
@@ -171,6 +203,27 @@ export default function OtherUserProfileScreen() {
 
   if (isSelf) {
     return <View style={{flex:1,backgroundColor:c.card}} />;
+  }
+
+  /*
+   * Do not draw a person until it is certain this is one.
+   *
+   * Two cases, one screen. Either the answer is still coming -- so anything
+   * drawn now is a guess off the route -- or the answer is in and it is a
+   * church, which means a redirect is already on its way and the person
+   * layout would appear for exactly one frame on the way past. That frame
+   * is the flash.
+   *
+   * A profile this device already knows resolves on the first render with
+   * no wait at all, which is most repeat visits.
+   */
+  const redirectPending = isChurch && !!churchPageId;
+  if (redirectPending || (!resolved && !snapshot && !!params.authorId)) {
+    return (
+      <View style={{flex:1,backgroundColor:c.card,alignItems:'center',justifyContent:'center'}}>
+        <ActivityIndicator color={c.gold} />
+      </View>
+    );
   }
 
   return (
