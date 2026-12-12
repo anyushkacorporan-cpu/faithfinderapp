@@ -56,3 +56,14 @@ comment on policy tickets_select_admin on tickets is
   'Admins read every ticket. Needed by event_payout_amounts, which is '
   'security_invoker and so counts tickets as whoever asked: without this an '
   'admin sees an organiser''s events with all their totals at zero.';
+
+-- ── Recording that this ran ───────────────────────────────────────────────
+-- So `select * from pending_sql;` stops listing it. Guarded, because this
+-- file has to keep working on a database that has not had
+-- 53_applied_sql.sql yet -- otherwise the order they are pasted in would
+-- matter, which is the sort of thing that works until the day it does not.
+do $$ begin
+  if exists (select 1 from pg_proc where proname = 'mark_applied') then
+    perform mark_applied('50_admin_reads_tickets.sql');
+  end if;
+end $$;
