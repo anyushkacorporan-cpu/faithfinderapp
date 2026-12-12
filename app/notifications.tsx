@@ -239,7 +239,24 @@ export default function NotificationsScreen() {
                     {/* Two lines, not one. Titles are built from a name and an action —
                         "Grace Community Church posted an announcement" — and the
                         name is the half that got cut. Spanish runs longer again. */}
-                    <Text style={s.notifTitle} numberOfLines={2}>{n.title}</Text>
+                    {/* The name is a second way to the same place as the
+                        photo. compose() in notificationsApi builds every
+                        actor-bearing title as "<name> did something", so the
+                        name can be lifted off the front and made its own
+                        target -- as a nested Text, so the sentence still
+                        wraps as one sentence rather than breaking into two
+                        boxes. A title that does not start with the name, or
+                        has no actor at all, is drawn exactly as before. */}
+                    <Text style={s.notifTitle} numberOfLines={2}>
+                      {!!n.actorName && typeof n.title === 'string' && n.title.startsWith(n.actorName) ? (
+                        <>
+                          <Text style={s.notifName} onPress={() => openActor(n)}>
+                            {n.actorName}
+                          </Text>
+                          {n.title.slice(n.actorName.length)}
+                        </>
+                      ) : n.title}
+                    </Text>
                     {!n.read && <View style={s.unreadDot} />}
                   </View>
                   <Text style={s.notifBody} numberOfLines={2}>{n.body}</Text>
@@ -319,6 +336,10 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   notifContent:{flex:1},
   notifTopRow:{flexDirection:'row',alignItems:'center',gap:6,marginBottom:3},
   notifTitle:{fontSize:14,fontWeight:'700',color:c.text,flex:1},
+  // Underlined rather than coloured: the row already carries the type's
+  // colour on the badge, and a second coloured thing reads as a second
+  // kind of thing.
+  notifName:{textDecorationLine:'underline'},
   unreadDot:{width:8,height:8,borderRadius:4,backgroundColor:c.gold,flexShrink:0},
   notifBody:{fontSize:13,color:c.textSecondary,lineHeight:18,marginBottom:6},
   notifBottomRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
