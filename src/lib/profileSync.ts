@@ -1,4 +1,7 @@
 import { supabase } from './supabase';
+import { publishProfile } from './profilesStore';
+import { rowToSnapshot, PROFILE_COLUMNS } from './profileDirectory';
+import type { ProfileRow } from './profileDirectory';
 import { getUser, setUser, User } from './userStore';
 import { load, save } from './persist';
 import { syncBlocksAfterSignIn } from './blockStore';
@@ -338,4 +341,38 @@ export function pendingProfilePush(): boolean {
  */
 export async function retryProfilePush(): Promise<void> {
   if (pendingProfilePush()) void pushProfile();
+}
+
+/**
+ * Fetch somebody else's profile and put it in the directory.
+ *
+ * Nothing in the app ever did. Every other query against `profiles` is
+ * `.eq('id', me.id)` -- the signed-in account's own row -- so opening
+ * another account showed the name and initials carried on the route and
+ * nothing else: no cover photo, no bio, no location.
+ *
+ * Privacy is the server's, not this function's. 03_profiles.sql has
+ *
+ *     create policy profiles_select on profiles
+ *       for select using (public_profile or auth.uid() = id);
+ *
+ * so a private profile returns no row here, the directory stays empty for
+ * them, and the screen keeps showing only what it was handed. There is
+ * deliberately no `public_profile` check in this code: enforcing it client
+ * side would mean the API had already handed the row over.
+ *
+ * Safe to call on every open. publishProfile merges and skips a write when
+ * nothing changed, so a repeat visit costs a request and no storage churn.
+ */
+export async function fetchProfileIntoDirectory(id?: string): Promise<void> {
+  if (!id) return;
+  const db = supabase();
+  if (!db) return;
+  const { data, error } = await db
+    .from('profiles').select(PROFILE_COLUMNS).eq('id', id).maybeSingle();
+  // maybeSingle, not single: a private profile and a deleted account both
+  // come back as no row, and neither is an error worth reporting to anyone.
+  if (error || !data) return;
+  const snapshot = rowToSnapshot(data as ProfileRow);
+  if (snapshot) publishProfile(snapshot);
 }

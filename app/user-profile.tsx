@@ -8,6 +8,7 @@ import Header from '../src/components/Header';
 import { useThemeColors, ThemeColors } from '../src/lib/theme';
 import { useTranslation } from '../src/lib/i18n';
 import { useProfile } from '../src/lib/profilesStore';
+import { fetchProfileIntoDirectory } from '../src/lib/profileSync';
 import { usePosts, toggleLike, isAuthoredBy, Post } from '../src/lib/postsStore';
 import { isBlocked, useBlocked } from '../src/lib/blockStore';
 import { isHidden, useHidden } from '../src/lib/hiddenStore';
@@ -61,6 +62,25 @@ export default function OtherUserProfileScreen() {
       router.replace('/profile');
     }
   }, [isSelf]);
+
+  /*
+   * Ask the server who this is.
+   *
+   * Until this, nothing in the app ever read another account's profile --
+   * every query against `profiles` was the signed-in account's own row --
+   * so this screen had only the name, initials and colour carried on the
+   * route, and the cover photo, bio and location were simply missing.
+   *
+   * Privacy stays the server's business. profiles_select in 03_profiles.sql
+   * is `public_profile or auth.uid() = id`, so a private account returns no
+   * row, the directory stays empty for them, and everything below falls
+   * back to the route exactly as it did before. Nothing here needs to know
+   * which it was.
+   */
+  useEffect(() => {
+    if (isSelf) return;
+    void fetchProfileIntoDirectory(params.authorId);
+  }, [params.authorId, isSelf]);
   // What to display. Your own profile reads live from userStore; anyone else's
   // comes from the directory, with the route params as a last resort for
   // someone this device has never recorded.
