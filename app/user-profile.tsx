@@ -9,6 +9,7 @@ import { useThemeColors, ThemeColors } from '../src/lib/theme';
 import { useTranslation } from '../src/lib/i18n';
 import { useProfile } from '../src/lib/profilesStore';
 import { fetchProfileIntoDirectory } from '../src/lib/profileSync';
+import { ProfileView, ProfilePill } from '../src/components/ProfileView';
 import { usePosts, toggleLike, isAuthoredBy, Post } from '../src/lib/postsStore';
 import { isBlocked, useBlocked } from '../src/lib/blockStore';
 import { isHidden, useHidden } from '../src/lib/hiddenStore';
@@ -227,200 +228,56 @@ export default function OtherUserProfileScreen() {
   }
 
   return (
-    <SafeAreaView style={s.root} edges={['top']}>
-      <Header />
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <View style={s.coverWrap}>
-          {/* Only your own cover is available: another person's profile arrives
-              as route params (name, initials, colour, photo) and nothing on the
-              device stores anyone else's cover, bio or verse. Rather than a flat
-              empty block, fall back to a gradient built from that person's own
-              accent colour — so "no cover set" reads as designed, which stays
-              the right treatment once profiles are real and some genuinely
-              have none. */}
-          {view.cover ? (
-            <Image source={{uri:view.cover}} style={s.cover} resizeMode="cover" />
+    <>
+      <ProfileView
+        isOwnProfile={false}
+        name={displayName}
+        initials={initials}
+        bio={view.bio}
+        place={[view.city, view.state].filter(Boolean).join(', ') || undefined}
+        coverPhoto={view.cover}
+        profilePhoto={view.photo}
+        avatarColor={color}
+        connectionCount={snapshot?.connectionCount ?? 0}
+        tabs={[{ key: 'Posts', label: t('posts') }]}
+        activeTab="Posts"
+        onTab={() => {}}
+        actionPill={
+          connected ? (
+            <ProfilePill
+              icon="checkmark"
+              label={tx('Connected')}
+              filled
+              onPress={() => showConfirm({
+                title: tx('Remove connection'),
+                message: tx('You will stop seeing their posts in For You.'),
+                buttons: [
+                  { text: t('cancel'), style: 'cancel' },
+                  { text: tx('Remove'), style: 'destructive', onPress: () => {
+                    removeConnection(connectionId);
+                    showToast(tx('Removed'), displayName, 'info');
+                  } },
+                ],
+              })}
+            />
           ) : (
-            <LinearGradient
-              colors={coverGradient}
-              start={{x:0,y:0}}
-              end={{x:1,y:1}}
-              style={s.cover}
+            <ProfilePill
+              icon="add"
+              label={tx('Connect')}
+              onPress={() => {
+                addConnection(connectionFromAuthor({
+                  authorId: params.authorId,
+                  authorName: displayName,
+                  authorType: isChurch ? 'church' : 'personal',
+                  authorColor: color,
+                  authorInitials: initials,
+                }));
+                showToast(tx('Connected'), tx('You will now see posts from') + ' ' + displayName, 'success');
+              }}
             />
-          )}
-          <TouchableOpacity style={s.backBtn} onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={20} color={c.onPrimary} />
-          </TouchableOpacity>
-          {/* Tappable only when there is a photo to show. Enlarging a circle
-              with two letters in it produces two enormous letters, which looks
-              like a bug rather than a feature — so with no photo this stays
-              the plain View it was and swallows nothing.
-
-              The small avatars in the feed and on comments keep opening the
-              person's profile. That is what a tap on those means in every app
-              this one is measured against; enlarging is what a tap on the big
-              one means, and this is the big one. */}
-          <View style={s.avatarWrap}>
-            {/* The button wraps the photo, not avatarWrap. avatarWrap is
-                absolutely positioned with left:0 right:0, so making it the
-                touchable would put an invisible full-width band across the
-                cover that opens someone's picture wherever you tapped. */}
-            {view.photo ? (
-              <TouchableOpacity activeOpacity={0.85} onPress={() => setAvatarFull(true)}>
-                <Image source={{uri: view.photo}} style={[s.avatar,{overflow:'hidden'}]} resizeMode="cover"/>
-              </TouchableOpacity>
-            ) : (
-              <View style={[s.avatar,{backgroundColor:color}]}>
-                <Text style={s.avatarTxt}>{initials}</Text>
-              </View>
-            )}
-          </View>
-        </View>
-
-        <View style={s.personalInfo}>
-          <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
-            <Text style={s.name}>{displayName}</Text>
-            {isChurch && <View style={s.churchBadge}><Text style={s.churchBadgeTxt}>{t('church')}</Text></View>}
-          </View>
-
-          {!!(view.city && view.state) && (
-            <View style={{flexDirection:'row',alignItems:'center',gap:4,marginTop:10}}>
-              <Ionicons name="location-outline" size={14} color={c.textMuted} />
-              <Text style={{fontSize:13,color:c.textMuted}}>{view.city}, {view.state}</Text>
-            </View>
-          )}
-
-          {/* Connect is the whole point of a profile you do not own — without it
-              there is no way to build the For You feed. Hidden on your own. */}
-          {!isSelf && (
-            connected ? (
-              <TouchableOpacity
-                style={s.connectedBtn}
-                onPress={() => showConfirm({
-                  title: tx('Remove connection'),
-                  message: tx('You will stop seeing their posts in For You.'),
-                  buttons: [
-                    { text: t('cancel'), style: 'cancel' },
-                    { text: tx('Remove'), style: 'destructive', onPress: () => {
-                      removeConnection(connectionId);
-                      showToast(tx('Removed'), displayName, 'info');
-                    } },
-                  ],
-                })}
-              >
-                <Ionicons name="checkmark" size={16} color={c.text} />
-                <Text style={s.connectedTxt}>{tx('Connected')}</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity
-                style={s.connectBtn}
-                onPress={() => {
-                  addConnection(connectionFromAuthor({
-                    authorId: params.authorId,
-                    authorName: displayName,
-                    authorType: isChurch ? 'church' : 'personal',
-                    authorColor: color,
-                    authorInitials: initials,
-                  }));
-                  showToast(tx('Connected'), tx('You will now see posts from') + ' ' + displayName, 'success');
-                }}
-              >
-                <Ionicons name="add" size={17} color={c.onPrimary} />
-                <Text style={s.connectTxt}>{tx('Connect')}</Text>
-              </TouchableOpacity>
-            )
-          )}
-
-          {isSelf ? (
-            <TouchableOpacity style={{flexDirection:'row',alignItems:'center',gap:5,marginTop:10}} onPress={() => router.push('/connections')}>
-              <Ionicons name="people-outline" size={14} color={c.textMuted} />
-              <Text style={{fontSize:13,color:c.textMuted}}>{connectionCount} {connectionCount === 1 ? t('connection') : t('connections')}</Text>
-            </TouchableOpacity>
-          ) : typeof snapshot?.connectionCount === 'number' ? (
-            <View style={{flexDirection:'row',alignItems:'center',gap:5,marginTop:10}}>
-              <Ionicons name="people-outline" size={14} color={c.textMuted} />
-              <Text style={{fontSize:13,color:c.textMuted}}>{snapshot.connectionCount} {snapshot.connectionCount === 1 ? t('connection') : t('connections')}</Text>
-            </View>
-          ) : null}
-
-          {!!view.bio && (
-            <Text style={{fontSize:14,color:c.textSecondary,textAlign:'center',lineHeight:20,marginTop:12,paddingHorizontal:8}}>{view.bio}</Text>
-          )}
-        </View>
-
-        {/* The Faith Gallery was here. It went from a person's own profile
-            tab and from Edit Profile first, which left this one -- the page
-            you get when you tap somebody else's name -- as the only place it
-            still appeared, showing photos their owner could no longer see or
-            manage on their own profile.
-
-            The viewer below and the galleryPhotos it reads are left
-            standing, on the same reasoning as in (tabs)/profile.tsx: they
-            cost nothing while nothing opens them, and the photos themselves
-            are untouched in the store either way. */}
-
-        <Modal visible={photoViewerVisible} transparent animationType="fade" onRequestClose={() => setPhotoViewerVisible(false)}>
-          <View style={{flex:1,backgroundColor:'#000'}}>
-            <TouchableOpacity
-              onPress={() => setPhotoViewerVisible(false)}
-              style={{position:'absolute',top:54,right:20,zIndex:10,width:36,height:36,borderRadius:18,backgroundColor:'rgba(255,255,255,0.15)',alignItems:'center',justifyContent:'center'}}
-            >
-              <Ionicons name="close" size={20} color="#fff" />
-            </TouchableOpacity>
-            <FlatList
-              data={galleryItems}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              initialScrollIndex={photoViewerIndex}
-              getItemLayout={(_, i) => ({ length: Dimensions.get('window').width, offset: Dimensions.get('window').width * i, index: i })}
-              keyExtractor={(item) => item.uri}
-              renderItem={({ item }) => (
-                <View style={{width:Dimensions.get('window').width,flex:1,justifyContent:'center'}}>
-                  <Image source={{uri:item.uri}} style={{width:'100%',height:'70%'}} resizeMode="contain" />
-                  <View style={{paddingHorizontal:20,paddingTop:16}}>
-                    {item.post ? (
-                      <>
-                        {!!item.post.content && (
-                          <Text style={{color:'#fff',fontSize:14,lineHeight:20,marginBottom:14}}>{item.post.content}</Text>
-                        )}
-                        <View style={{flexDirection:'row',alignItems:'center',gap:20}}>
-                          <TouchableOpacity style={{flexDirection:'row',alignItems:'center',gap:6}} onPress={() => toggleLike(item.post!.id)}>
-                            <Ionicons name={item.post.liked ? 'heart' : 'heart-outline'} size={20} color={item.post.liked ? '#e74c6f' : '#fff'} />
-                            <Text style={{color:'#fff',fontSize:13,fontWeight:'600'}}>{item.post.likes}</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={{flexDirection:'row',alignItems:'center',gap:6}}
-                            onPress={() => { setPhotoViewerVisible(false); router.push({ pathname: '/comments', params: { postId: item.post!.id } }); }}
-                          >
-                            <Ionicons name="chatbubble-outline" size={18} color="#fff" />
-                            <Text style={{color:'#fff',fontSize:13,fontWeight:'600'}}>{item.post.comments.length}</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </>
-                    ) : (
-                      <Text style={{color:'rgba(255,255,255,0.5)',fontSize:12}}>{t('sharedToFaithGallery')}</Text>
-                    )}
-                  </View>
-                </View>
-              )}
-            />
-          </View>
-        </Modal>
-
-        {/* The tab bar is a single non-interactive tab, so it is a heading, not
-            navigation. With no posts it labels a list that is not there —
-            dropping it and tightening the empty state saves roughly 170px of
-            chrome on a profile that has nothing to show, which is most of them
-            until people fill their profiles in. */}
-        {userPosts.length > 0 && (
-          <View style={s.tabsRow}>
-            <View style={[s.tab, s.tabActive]}>
-              <Text style={[s.tabTxt, s.tabTxtActive]}>{t('posts')}</Text>
-            </View>
-          </View>
-        )}
-
+          )
+        }
+      >
         {userPosts.length === 0 ? (
           <View style={s.emptyState}>
             <Ionicons name="document-text-outline" size={26} color={c.placeholder} />
@@ -441,18 +298,16 @@ export default function OtherUserProfileScreen() {
             ))}
           </View>
         )}
+      </ProfileView>
 
-        <View style={{height:40}} />
-      </ScrollView>
       {/* Outside the ScrollView, the same as the community feed and your own
-          profile render it. Without this the button above had a handler and
-          still did nothing, because there was no sheet for it to open. */}
+          profile render it. */}
       <PostShareSheet post={shareTarget} onClose={() => setShareTarget(null)} />
 
-      {/* Same shape as the event banner viewer in event-detail.tsx: near-black
-          ground, close button top right, `contain` so a portrait photo is
-          shown whole rather than cropped to fill. Tapping the background
-          closes it too — the button is for people who look for a button. */}
+      {/* Near-black ground, close button top right, `contain` so a portrait
+          photo is shown whole rather than cropped to fill. Tapping the
+          background closes it too -- the button is for people who look for
+          a button. */}
       <Modal visible={avatarFull} transparent animationType="fade" onRequestClose={() => setAvatarFull(false)}>
         <TouchableOpacity
           style={{flex:1,backgroundColor:'rgba(0,0,0,0.95)',justifyContent:'center',alignItems:'center'}}
@@ -470,7 +325,7 @@ export default function OtherUserProfileScreen() {
           )}
         </TouchableOpacity>
       </Modal>
-    </SafeAreaView>
+    </>
   );
 }
 
@@ -492,14 +347,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   connectedBtn:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,marginTop:14,paddingHorizontal:20,paddingVertical:10,borderRadius:100,borderWidth:1,borderColor:c.border,backgroundColor:c.cardAlt},
   connectedTxt:{fontSize:14,fontWeight:'700',color:c.text},
   root:{flex:1,backgroundColor:c.card},
-  coverWrap:{position:'relative'},
-  cover:{width:'100%',height:160,backgroundColor:c.primary},
   backBtn:{position:'absolute',top:14,left:14,width:36,height:36,borderRadius:18,backgroundColor:'rgba(0,0,0,0.35)',alignItems:'center',justifyContent:'center'},
-  avatarWrap:{position:'absolute',bottom:-40,left:0,right:0,alignItems:'center'},
-  avatar:{width:80,height:80,borderRadius:40,alignItems:'center',justifyContent:'center',borderWidth:3,borderColor:c.card,shadowColor:'#000',shadowOffset:{width:0,height:2},shadowOpacity:0.15,shadowRadius:6},
-  avatarTxt:{color:c.onPrimary,fontWeight:'700',fontSize:22},
-  personalInfo:{paddingHorizontal:16,alignItems:'center',paddingTop:48,paddingBottom:16},
-  name:{fontSize:19,fontWeight:'700',color:c.text,fontFamily:undefined},
   churchBadge:{backgroundColor:'rgba(201,169,110,0.12)',borderRadius:100,paddingHorizontal:8,paddingVertical:2},
   churchBadgeTxt:{fontSize:10,fontWeight:'700',color:c.gold},
   divider:{height:8,backgroundColor:c.card},

@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { HeaderIcons } from '../../src/components/Header';
+import { ProfileView, ProfilePill } from '../../src/components/ProfileView';
 import { useThemeColors, ThemeColors } from '../../src/lib/theme';
 import { TAB_BAR_CLEARANCE } from '../../src/lib/tabBar';
 import { useUser, setUser, getUser } from '../../src/lib/userStore';
@@ -570,250 +571,92 @@ export default function ProfileScreen() {
 
   // ── PERSONAL PROFILE ────────────────────────────────
   return (
-    <SafeAreaView style={s.root} edges={[]}>
-        <ScrollView
-            {...KEYBOARD_SCROLL_PROPS} showsVerticalScrollIndicator={false}>
-        {/* marginTop rather than a taller box: the cover used to start at y=0
-            and carry `+ insets.top` of extra height to fill the space behind
-            the status bar, which put a photo under the clock and battery and
-            left them unreadable on anything but a dark, even image. Starting
-            below the inset leaves the screen's own background up there, where
-            ThemedStatusBar's light/dark choice is already correct against it.
-
-            The heights lose the `+ insets.top` at the same time, because that
-            was only ever paying for the hidden strip. 200 visible before, 200
-            visible now — and the avatar hangs off the bottom of this box, so
-            its overlap is unchanged. */}
-        <View style={[s.coverWrap, {marginTop: insets.top}]}>
-          {(churchImages.coverUrl || user.coverPhoto)
-            ? <Image source={{uri: churchImages.coverUrl || user.coverPhoto}} style={{width:'100%',height:200}} resizeMode="cover"/>
-            : <View style={s.cover} />
-          }
-          <TouchableOpacity style={s.addCoverBtn} onPress={async () => {
-            const {status} = await ImagePicker.requestMediaLibraryPermissionsAsync();
-            if (status !== 'granted') return;
-            const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[16,9],quality:0.8});
-            if (result.canceled) return;
-            // An approved church's cover belongs to the church, the same place
-            // Edit Church Profile writes it, so the two screens agree. Without
-            // a claim it stays on the account, which is all there is.
-            if (churchId) {
-              const ok = await setChurchCoverPhoto(churchId, result.assets[0].uri);
-              await loadChurchPhotos(churchId);
-              if (!ok) Alert.alert(tx('Not saved'), tx('That photo could not be uploaded. Check your connection and try again.'));
-            } else {
-              setUser({coverPhoto:result.assets[0].uri});
-              void pushProfile();
-            }
-          }}>
-            <Ionicons name="camera-outline" size={14} color="#fff" />
-            <Text style={s.addCoverTxt}>{(churchImages.coverUrl || user.coverPhoto) ? t('changeCover') : t('addCover')}</Text>
-          </TouchableOpacity>
-          <View style={s.avatarWrap}>
-            <TouchableOpacity style={{width:90,height:90}} activeOpacity={0.7} onPress={async () => {
-              const {status} = await ImagePicker.requestMediaLibraryPermissionsAsync();
-              if (status !== 'granted') return;
-              const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[1,1],quality:0.8});
-              if (!result.canceled) { setUser({profilePhoto:result.assets[0].uri}); void pushProfile(); }
-            }}>
-              {user.profilePhoto
-                ? <Image source={{uri:user.profilePhoto}} style={[s.avatar,{overflow:'hidden'}]} resizeMode="cover"/>
-                : <View style={s.avatar}>
-                    <Text style={s.avatarTxt}>{user.firstName?.[0]?.toUpperCase()||'A'}{user.lastName?.[0]?.toUpperCase()||'J'}</Text>
-                  </View>
-              }
-              <View style={{position:'absolute',bottom:0,right:0,width:24,height:24,borderRadius:12,backgroundColor:c.navy,borderWidth:2,borderColor:c.card,alignItems:'center',justifyContent:'center'}}>
-                <Ionicons name="camera" size={12} color="#fff"/>
-              </View>
-            </TouchableOpacity>
+    <ProfileView
+      isOwnProfile
+      name={`${user.firstName || 'Annie'} ${user.lastName || 'Johnson'}`}
+      initials={`${user.firstName?.[0]?.toUpperCase() || 'A'}${user.lastName?.[0]?.toUpperCase() || 'J'}`}
+      bio={user.bio}
+      place={
+        appSettings.privacy.showLocation && !!user.location
+          ? user.location.split(',').slice(0, 2).join(',').trim()
+          : undefined
+      }
+      coverPhoto={churchImages.coverUrl || user.coverPhoto}
+      profilePhoto={user.profilePhoto}
+      connectionCount={connectionCount}
+      onOpenConnections={() => router.push('/connections')}
+      isPrivate={!appSettings.privacy.publicProfile}
+      ministries={user.ministries}
+      tabs={PERSONAL_TABS.map(tab => ({ key: tab.key, label: t(tab.labelKey) }))}
+      activeTab={personalTab}
+      onTab={k => setPersonalTab(k as PersonalTab)}
+      floatingIcons={<HeaderIcons overlay />}
+      onPickCover={async () => {
+        const {status} = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (status !== 'granted') return;
+        const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[16,9],quality:0.8});
+        if (result.canceled) return;
+        // An approved church's cover belongs to the church, the same place
+        // Edit Church Profile writes it, so the two screens agree. Without
+        // a claim it stays on the account, which is all there is.
+        if (churchId) {
+          const ok = await setChurchCoverPhoto(churchId, result.assets[0].uri);
+          await loadChurchPhotos(churchId);
+          if (!ok) Alert.alert(tx('Not saved'), tx('That photo could not be uploaded. Check your connection and try again.'));
+        } else {
+          setUser({coverPhoto:result.assets[0].uri});
+          void pushProfile();
+        }
+      }}
+      onPickAvatar={async () => {
+        const {status} = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (status !== 'granted') return;
+        const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[1,1],quality:0.8});
+        if (!result.canceled) { setUser({profilePhoto:result.assets[0].uri}); void pushProfile(); }
+      }}
+      actionPill={
+        <ProfilePill
+          icon="pencil-outline"
+          label={t('editProfile')}
+          onPress={() => router.push('/edit-profile')}
+        />
+      }
+    >
+      {/* The "Posts" heading that used to sit here is gone with the divider
+          above it: the tab is labelled Posts, and a title repeating the tab
+          you are standing on is a second name for the same thing. */}
+      {personalTab === 'Posts' && (
+        myPosts.length === 0 ? (
+          <View style={s.emptyState}>
+            <Ionicons name="book-outline" size={40} color={c.placeholder} />
+            <Text style={s.emptyTxt}>{t('nothingSharedYet')}</Text>
+            <Text style={s.emptySub}>{t('scripturesTestimonies')}</Text>
           </View>
-          {/* In the cover box rather than below it, because "level with the
-              bottom of the photo" is only expressible where the photo is:
-              the avatar hangs 45px past the cover, so this shares that
-              offset. Same destination as before. */}
-          <TouchableOpacity style={s.editPill} activeOpacity={0.7} onPress={() => router.push('/edit-profile')}>
-            <Ionicons name="pencil-outline" size={15} color={c.text}/>
-            <Text style={s.editPillTxt}>{t('editProfile')}</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={s.personalInfo}>
-          <Text style={s.name}>{user.firstName || 'Annie'} {user.lastName || 'Johnson'}</Text>
-          {!!user.bio && (
-            <Text style={s.bio}>{user.bio}</Text>
-          )}
-          {/* One line of plain facts rather than a row of filled chips.
-              Location first, then the count, which stays tappable and goes
-              to the same screen. Private keeps its lock and its gold and
-              loses its pill with the others, so the line reads as one thing
-              rather than two styles sharing a row. */}
-          <View style={s.infoLine}>
-            {appSettings.privacy.showLocation && !!user.location && (
-              <>
-                <Ionicons name="location-outline" size={14} color={hp.gold} />
-                <Text style={s.infoPlace}>{user.location.split(',').slice(0,2).join(',').trim()}</Text>
-                {/* The dot belongs to the place, not the count: with no
-                    location there is nothing for it to separate. */}
-                <Text style={s.infoDot}>·</Text>
-              </>
-            )}
-            <TouchableOpacity activeOpacity={0.7} onPress={() => router.push('/connections')}>
-              <Text style={s.infoCount}>
-                {connectionCount}
-                <Text style={s.infoCountWord}>
-                  {' '}{connectionCount === 1 ? t('connectionLower') : t('connectionsLower')}
-                </Text>
-              </Text>
-            </TouchableOpacity>
-            {!appSettings.privacy.publicProfile && (
-              <>
-                <Text style={s.infoDot}>·</Text>
-                <Ionicons name="lock-closed" size={13} color={hp.gold} />
-                <Text style={s.infoPlace}>{tx('Private')}</Text>
-              </>
-            )}
+        ) : (
+          <View>
+            {myPosts.map(post => (
+              <PostCard
+                key={post.id}
+                post={post}
+                showLocation={true}
+                isOwnPost={true}
+                onLike={() => toggleLike(post.id)}
+                onComment={() => router.push({ pathname: '/comments', params: { postId: post.id } })}
+                onShare={() => setShareTarget(post)}
+                onOpenProfile={() => {}}
+                onMenu={() => setMenuPost(post)}
+              />
+            ))}
           </View>
-          {user.ministries && user.ministries.length > 0 && (
-            <View style={s.ministriesRow}>
-              {user.ministries.map((m: string) => (
-                <View key={m} style={s.ministryTag}><Text style={s.ministryTagTxt}>{m}</Text></View>
-              ))}
-            </View>
-          )}
-          {/* Edit Profile is up in the cover box now, level with the photo.
-              The life verse is no longer shown here — it is still edited and
-              still stored, this screen just does not print it. */}
-        </View>
+        )
+      )}
 
-        {/* ── TABS ───────────────────────────────────────────────────────
-            Same markup and the same styles as the church layout's About|Posts
-            bar above, rather than a second set that drifts from it. */}
-        <View style={s.churchTabsRow}>
-          {PERSONAL_TABS.map(tab => (
-            <TouchableOpacity
-              key={tab.key}
-              style={[s.churchTab, personalTab === tab.key && s.churchTabActive]}
-              onPress={() => setPersonalTab(tab.key)}
-            >
-              <Text style={[s.churchTabTxt, personalTab === tab.key && s.churchTabTxtActive]}>
-                {t(tab.labelKey)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+      {/* The same list app/activity.tsx shows, from the same component. */}
+      {personalTab === 'Activity' && <ActivityList />}
 
-        {/* Faith Gallery was a third tab here. It was only ever in this
-            layout — a church profile has its own photo pager at the top of the
-            page and its own About|Posts bar, and shares no code with this —
-            so taking it out is a change to personal profiles alone.
-
-            The viewer below and the galleryPhotos it reads are left standing.
-            They cost nothing while nothing opens them, and this is the third
-            change to the gallery in two days; deleting sixty lines that would
-            have to be written again is not tidying. */}
-
-        <Modal visible={photoViewerVisible} transparent animationType="fade" onRequestClose={() => setPhotoViewerVisible(false)}>
-          <View style={{flex:1,backgroundColor:'#000'}}>
-            <TouchableOpacity
-              onPress={() => setPhotoViewerVisible(false)}
-              style={{position:'absolute',top:54,right:20,zIndex:10,width:36,height:36,borderRadius:18,backgroundColor:'rgba(255,255,255,0.15)',alignItems:'center',justifyContent:'center'}}
-            >
-              <Ionicons name="close" size={20} color="#fff" />
-            </TouchableOpacity>
-            <FlatList
-            {...KEYBOARD_SCROLL_PROPS}
-              data={galleryItems}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              initialScrollIndex={photoViewerIndex}
-              getItemLayout={(_, i) => ({ length: Dimensions.get('window').width, offset: Dimensions.get('window').width * i, index: i })}
-              keyExtractor={(item) => item.uri}
-              renderItem={({ item }) => (
-                <View style={{width:Dimensions.get('window').width,flex:1,justifyContent:'center'}}>
-                  <Image source={{uri:item.uri}} style={{width:'100%',height:'70%'}} resizeMode="contain" />
-                  <View style={{paddingHorizontal:20,paddingTop:16}}>
-                    {item.post ? (
-                      <>
-                        {!!item.post.content && (
-                          <Text style={{color:'#fff',fontSize:14,lineHeight:20,marginBottom:14}}>{item.post.content}</Text>
-                        )}
-                        <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
-                          <View style={{flexDirection:'row',alignItems:'center',gap:20}}>
-                            <TouchableOpacity style={{flexDirection:'row',alignItems:'center',gap:6}} onPress={() => toggleLike(item.post!.id)}>
-                              <Ionicons name={item.post.liked ? 'heart' : 'heart-outline'} size={20} color={item.post.liked ? '#e74c6f' : '#fff'} />
-                              <Text style={{color:'#fff',fontSize:13,fontWeight:'600'}}>{item.post.likes}</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              style={{flexDirection:'row',alignItems:'center',gap:6}}
-                              onPress={() => { setPhotoViewerVisible(false); router.push({ pathname: '/comments', params: { postId: item.post!.id } }); }}
-                            >
-                              <Ionicons name="chatbubble-outline" size={18} color="#fff" />
-                              <Text style={{color:'#fff',fontSize:13,fontWeight:'600'}}>{item.post.comments.length}</Text>
-                            </TouchableOpacity>
-                          </View>
-                          <TouchableOpacity onPress={() => handleDeleteGalleryPhoto(item)}>
-                            <Ionicons name="trash-outline" size={20} color="#fff" />
-                          </TouchableOpacity>
-                        </View>
-                      </>
-                    ) : (
-                      <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
-                        <Text style={{color:'rgba(255,255,255,0.5)',fontSize:12}}>{t('addedToFaithGallery')}</Text>
-                        <TouchableOpacity onPress={() => handleDeleteGalleryPhoto(item)}>
-                          <Ionicons name="trash-outline" size={20} color="#fff" />
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
-                </View>
-              )}
-            />
-          </View>
-        </Modal>
-
-        {/* The "Posts" heading that used to sit here is gone with the
-            divider above it: the tab is labelled Posts, and a title repeating
-            the tab you are standing on is a second name for the same thing. */}
-        {personalTab === 'Posts' && (
-          myPosts.length === 0 ? (
-            <View style={s.emptyState}>
-              <Ionicons name="book-outline" size={40} color={c.placeholder} />
-              <Text style={s.emptyTxt}>{t('nothingSharedYet')}</Text>
-              <Text style={s.emptySub}>{t('scripturesTestimonies')}</Text>
-            </View>
-          ) : (
-            <View>
-              {myPosts.map(post => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  showLocation={true}
-                  isOwnPost={true}
-                  onLike={() => toggleLike(post.id)}
-                  onComment={() => router.push({ pathname: '/comments', params: { postId: post.id } })}
-                  onShare={() => setShareTarget(post)}
-                  onOpenProfile={() => {}}
-                  onMenu={() => setMenuPost(post)}
-                />
-              ))}
-            </View>
-          )
-        )}
-
-        {/* The same list app/activity.tsx shows, from the same component. */}
-        {personalTab === 'Activity' && <ActivityList />}
-
-        <View style={{height:TAB_BAR_CLEARANCE}} />
-      </ScrollView>
-      {/* Bell + gear float over the cover photo. They sit outside the
-          ScrollView so they stay pinned as you scroll — the settings sheet is
-          the only way into settings, so it must not scroll out of reach. */}
-      <View style={[s.floatingIcons, {top: insets.top + 8}]} pointerEvents="box-none">
-        <HeaderIcons overlay />
-      </View>
       <OwnPostActions post={menuPost} onClose={() => setMenuPost(null)} />
       <PostShareSheet post={shareTarget} onClose={() => setShareTarget(null)} />
-    </SafeAreaView>
+    </ProfileView>
   );
 }
 
@@ -1039,42 +882,23 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   emptyTxt:{fontSize:15,color:c.textMuted,fontWeight:'600'},
   emptySub:{fontSize:13,color:c.placeholder,textAlign:'center',lineHeight:18},
   // Personal
-  coverWrap:{position:'relative',height:220,marginBottom:50,overflow:'visible'},
   floatingIcons:{position:'absolute',right:12,zIndex:10},
-  cover:{width:'100%',height:200,backgroundColor:c.navy},
-  addCoverBtn:{position:'absolute',bottom:50,left:12,flexDirection:'row',alignItems:'center',gap:5,backgroundColor:'rgba(0,0,0,0.4)',borderRadius:8,paddingHorizontal:10,paddingVertical:5},
-  addCoverTxt:{color:'#fff',fontSize:12},
   // left:20 and no right, so the wrap is as wide as the photo and sits at
   // the margin. bottom is untouched: the overlap is the same 45px it was.
-  avatarWrap:{position:'absolute',bottom:-45,left:20,alignItems:'flex-start'},
   // Shares the avatar's bottom offset, which is what puts the two level.
-  editPill:{position:'absolute',bottom:-45,right:20,height:40,flexDirection:'row',
-    alignItems:'center',justifyContent:'center',gap:7,paddingHorizontal:18,
-    borderWidth:1,borderColor:c.border,borderRadius:20},
-  editPillTxt:{fontSize:14,fontWeight:'700',color:c.text},
   // Steps of 8 / 16 / 24. Each item carries its own top margin so a missing
   // bio or location closes the gap rather than leaving one behind.
-  infoLine:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',columnGap:6,rowGap:6,marginTop:16},
-  infoPlace:{fontSize:14,color:headerPalette(c).gold,fontWeight:'500'},
-  infoDot:{fontSize:14,color:headerPalette(c).muted},
-  infoCount:{fontSize:14,color:headerPalette(c).ink,fontWeight:'600'},
-  infoCountWord:{fontSize:14,color:headerPalette(c).muted,fontWeight:'400'},
-  avatar:{width:90,height:90,borderRadius:45,backgroundColor:c.navy,borderWidth:3,borderColor:c.card,alignItems:'center',justifyContent:'center',shadowColor:c.navy,shadowOffset:{width:0,height:4},shadowOpacity:0.15,shadowRadius:12,elevation:6},
-  avatarTxt:{color:'#fff',fontSize:32,fontWeight:'700'},
-  personalInfo:{paddingHorizontal:20,alignItems:'flex-start',paddingBottom:24},
   statChipRow:{flexDirection:'row',alignItems:'center',justifyContent:'center',flexWrap:'wrap',gap:8,marginBottom:16},
   statChip:{flexDirection:'row',alignItems:'center',gap:6,backgroundColor:c.cardAlt,borderRadius:20,paddingHorizontal:12,paddingVertical:7},
   statChipTxt:{fontSize:13,color:c.textSecondary,fontWeight:'600'},
   statChipPrivate:{backgroundColor:c.isDark?'rgba(201,169,110,0.14)':'rgba(201,169,110,0.10)'},
   statChipTxtPrivate:{color:c.gold},
-  name:{fontFamily:'PlayfairDisplay_700Bold',fontSize:22,lineHeight:28,letterSpacing:-0.3,color:c.text,textAlign:'left'},
   // System sans, not the serif italic this started as. Playfair is the app's
   // display face and nothing else uses it for body copy; setting the bio in it
   // too put the same voice twice under one another and read as a pull-quote.
   // Letting the name be the only serif on the screen is what makes it land.
   // 15/22 with a touch of tracking, in the secondary text colour rather than
   // the muted one, which at 14px was faint enough to look like placeholder.
-  bio:{fontSize:16,lineHeight:24,letterSpacing:0.1,color:headerPalette(c).body,textAlign:'left',marginTop:8},
   connectionsRow:{flexDirection:'row',alignItems:'center',marginBottom:16},
   connectionsNum:{fontSize:15,fontWeight:'700',color:c.text},
   connectionsTxt:{fontSize:15,color:c.textMuted},
@@ -1083,9 +907,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   // marginTop replaces the gap the old chip row's marginBottom used to give
   // this; marginBottom goes because personalInfo's paddingBottom is now the
   // 24 before the tabs.
-  ministriesRow:{flexDirection:'row',flexWrap:'wrap',gap:10,marginTop:16},
-  ministryTag:{borderWidth:1.5,borderColor:c.gold,borderRadius:100,paddingHorizontal:16,paddingVertical:6},
-  ministryTagTxt:{fontSize:13,color:c.gold,fontWeight:'600'},
   actionRow:{flexDirection:'row',alignItems:'center',gap:10,width:'100%',marginBottom:16},
   editBtn:{flex:1,flexDirection:'row',alignItems:'center',gap:8,borderWidth:1,borderColor:c.border,borderRadius:12,paddingHorizontal:20,paddingVertical:12,justifyContent:'center'},
   activityBtn:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderWidth:1,borderColor:c.border,borderRadius:16,paddingHorizontal:16,paddingVertical:16},

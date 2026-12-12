@@ -1425,6 +1425,7 @@ const translations: Record<string, Record<Lang, string>> = {
   ux49: { English: 'tickets sold', Español: 'entradas vendidas' },
   addCover: { English: 'Add cover', Español: 'Añadir portada' },
   changeCover: { English: 'Change cover', Español: 'Cambiar portada' },
+  privateWord: { English: 'Private', Español: 'Privado' },
   coverPhoto: { English: 'Cover photo', Español: 'Foto de portada' },
   tapToAddCover: { English: 'Tap to add a cover photo', Español: 'Toca para añadir una foto de portada' },
   removePhoto: { English: 'Remove photo', Español: 'Quitar foto' },
