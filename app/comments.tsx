@@ -5,6 +5,7 @@ import {
   TextInput, Platform, Alert, Image, Modal} from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
+import { GoneNotice } from '../src/components/GoneNotice';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors, ThemeColors } from '../src/lib/theme';
@@ -104,7 +105,12 @@ export default function CommentsScreen() {
     });
   }
 
-  if (!post) return null;
+  // A notification outlives its subject: somebody likes a post and then
+  // deletes it, and the notice stays in the list because nothing goes
+  // back and rescinds it. This used to `return null`, which renders
+  // literally nothing -- a blank screen with no header and no back
+  // button, so the only way out was the system swipe.
+  if (!post) return <GoneNotice message={t('postGone')} icon="chatbubble-outline" />;
 
   return (
     <SafeAreaView style={s.root} edges={['top','bottom']}>

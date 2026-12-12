@@ -1,6 +1,10 @@
 import { supabase, writeFailed } from './supabase';
 import { getAuthUser } from './auth';
 import type { Notification } from './notificationsStore';
+// Pure, and tested on its own in notificationDestination.test.ts: this
+// module cannot be loaded outside the app because of the supabase import
+// above, and where a notification leads is too easy to get silently wrong.
+import { notificationDestination } from './notificationDestination';
 
 /**
  * Notifications, on the server.
@@ -69,18 +73,6 @@ function compose(r: Row): { title: string; icon: string; color: string } {
   }
 }
 
-/**
- * Where tapping it should go.
- *
- * An event notification names an event and nothing else; a like names a post.
- * Verification has neither, and belongs on the profile that was verified.
- */
-function destination(r: Row): Pick<Notification, 'navigateTo' | 'navigateParams'> {
-  if (r.event_id) return { navigateTo: '/event-detail', navigateParams: { id: r.event_id } };
-  if (r.post_id) return { navigateTo: '/comments', navigateParams: { postId: r.post_id } };
-  if (r.type === 'verification') return { navigateTo: '/(tabs)/profile' };
-  return { navigateTo: '/(tabs)/community' };
-}
 
 /** A server row in the shape the screens already read. */
 function rowToNotification(r: Row): Notification {
@@ -105,7 +97,7 @@ function rowToNotification(r: Row): Notification {
     read: r.read,
     icon,
     color,
-    ...destination(r),
+    ...notificationDestination(r),
   };
 }
 

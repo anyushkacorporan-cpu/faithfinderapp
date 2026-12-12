@@ -77,7 +77,16 @@ export function ActivityList() {
           onLike={() => toggleLike(item!.post.id)}
           onComment={() => router.push({ pathname: '/comments', params: { postId: item!.post.id } })}
           onShare={() => setShareTarget(item!.post)}
-          onOpenProfile={() => router.push({ pathname: '/user-profile', params: { name: item!.post.authorName } })}
+          /* The id, not just the name. Without it the profile screen
+             cannot fetch the account, so a church opened from here was
+             drawn as a person and a public profile showed nothing. */
+          onOpenProfile={() => router.push({ pathname: '/user-profile', params: {
+            authorId: item!.post.authorId || '',
+            name: item!.post.authorName,
+            initials: item!.post.authorInitials || '',
+            color: item!.post.authorColor || '',
+            type: item!.post.authorType === 'church' ? 'church' : 'user',
+          } })}
         />
       ))}
       <PostShareSheet post={shareTarget} onClose={() => setShareTarget(null)} />

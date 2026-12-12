@@ -129,6 +129,17 @@ export type Post = {
     authorInitials: string;
     authorType: 'church' | 'personal';
     authorColor: string;
+    /**
+     * Who the quoted post is by.
+     *
+     * Added so a reshare can look its author's picture up in the profile
+     * directory rather than trust authorPhoto below, which is a snapshot
+     * taken when the original was written and was wrong on any post made
+     * while sign-in was merging one account's profile into another's.
+     * Absent on reposts made before this existed, which fall back to the
+     * name and then to the snapshot.
+     */
+    authorId?: string;
     authorPhoto?: string;
     content: string;
     image?: string;
@@ -487,6 +498,7 @@ export function repostPost(original: Post, reposter: {
         authorInitials: original.authorInitials,
         authorType: original.authorType,
         authorColor: original.authorColor,
+        authorId: original.authorId,
         authorPhoto: original.authorPhoto,
         content: original.content,
         image: original.image,

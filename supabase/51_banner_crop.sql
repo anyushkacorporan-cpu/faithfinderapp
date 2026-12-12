@@ -29,3 +29,14 @@ comment on column events.banner_crop is
   'Chosen framing for banner_image as {x,y,w,h,srcAspect} in fractions of '
   'the source image. Null means cover-fit, which is the old behaviour. The '
   'file is never re-encoded; see src/lib/photoCrop.ts.';
+
+-- ── Recording that this ran ───────────────────────────────────────────────
+-- So `select * from pending_sql;` stops listing it. Guarded, because this
+-- file has to keep working on a database that has not had
+-- 53_applied_sql.sql yet -- otherwise the order they are pasted in would
+-- matter, which is the sort of thing that works until the day it does not.
+do $$ begin
+  if exists (select 1 from pg_proc where proname = 'mark_applied') then
+    perform mark_applied('51_banner_crop.sql');
+  end if;
+end $$;

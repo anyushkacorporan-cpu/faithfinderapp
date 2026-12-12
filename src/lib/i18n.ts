@@ -92,6 +92,9 @@ const translations: Record<string, Record<Lang, string>> = {
   positionYourPhoto: { English: 'Position your photo', Español: 'Coloca tu foto' },
   dragToMovePinchToZoom: { English: 'Drag to move. Pinch to zoom.', Español: 'Arrastra para mover. Pellizca para ampliar.' },
   useThisPhoto: { English: 'Use this photo', Español: 'Usar esta foto' },
+  postGone: { English: 'This post is no longer available', Español: 'Esta publicación ya no está disponible' },
+  eventGone: { English: 'This event is no longer available', Español: 'Este evento ya no está disponible' },
+  goBack: { English: 'Go back', Español: 'Volver' },
   calendar: { English: 'Calendar', Español: 'Calendario' },
   invite: { English: 'Invite', Español: 'Invitar' },
   inviteFriends: { English: 'Invite Friends', Español: 'Invitar Amigos' },
@@ -415,6 +418,8 @@ const translations: Record<string, Record<Lang, string>> = {
   // Notifications screen
   markAllRead: { English: 'Mark all read', Español: 'Marcar todo como leído' },
   clearAll: { English: 'Clear all', Español: 'Borrar todo' },
+  clearAllNotificationsQ: { English: 'Clear all notifications?', Español: '¿Borrar todas las notificaciones?' },
+  clearAllNotificationsMsg: { English: 'This cannot be undone.', Español: 'Esto no se puede deshacer.' },
   noNotificationsYet: { English: 'No notifications yet', Español: 'Aún no hay notificaciones' },
   typeLike: { English: 'Like', Español: 'Me gusta' },
   typeChurchPost: { English: 'Church Post', Español: 'Publicación de Iglesia' },

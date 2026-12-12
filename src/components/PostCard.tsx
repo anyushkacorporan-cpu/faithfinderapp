@@ -11,6 +11,7 @@ import { useSettings } from '../lib/settingsStore';
 import { useTranslation } from '../lib/i18n';
 import { useConnections, isConnectedTo, addConnection, connectionFromAuthor } from '../lib/connectionsStore';
 import { useToast } from './Toast';
+import { useProfile } from '../lib/profilesStore';
 
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -222,6 +223,50 @@ const CAPTION_LINES = 3;
  * would answer the same question and flash the whole caption on every post in
  * the feed while doing it.
  */
+/**
+ * Whoever actually wrote it.
+ *
+ * A post carries authorPhoto as a snapshot taken when it was written, and
+ * that snapshot was wrong: sign-in merged the new account's id over the
+ * previous account's record, so a church with no picture of its own posted
+ * under the last account's photo. beginSession in userStore stops that
+ * happening again, but it cannot go back and mend posts already written.
+ *
+ * So the directory wins. It is keyed on the author's id and refreshed every
+ * time they publish anything, which is how NotifActor has always drawn its
+ * avatars and why the bell showed the right faces while the feed did not.
+ * The snapshot is the fallback for a post whose author this device has never
+ * seen, and initials are the fallback for an account with no photo at all --
+ * never, at any point, somebody else's picture.
+ *
+ * `name` is passed because getProfile matches on it when there is no id:
+ * posts made before authorId existed have only a name to go on.
+ */
+function AuthorAvatar({ authorId, name, snapshot, initials, color, style, txtStyle }: {
+  authorId?: string;
+  name?: string;
+  snapshot?: string;
+  initials?: string;
+  color?: string;
+  style: any;
+  txtStyle: any;
+}) {
+  const profile = useProfile(authorId, name);
+  // An entry that exists and has no photo is an answer, not a gap: it means
+  // that account has not set one, so the initials are correct.
+  const photo = profile ? profile.photo : snapshot;
+  const letters = initials || profile?.initials
+    || (name || '').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  if (photo) {
+    return <Image source={{ uri: photo }} style={[style, { overflow: 'hidden' }]} resizeMode="cover" />;
+  }
+  return (
+    <View style={[style, { backgroundColor: profile?.color || color, alignItems: 'center', justifyContent: 'center' }]}>
+      <Text style={txtStyle}>{letters}</Text>
+    </View>
+  );
+}
+
 function Caption({ text, style }: { text: string; style: any }) {
   const c = useThemeColors();
   const { tx } = useTranslation();
@@ -388,12 +433,15 @@ export function PostCard({post,showLocation,onLike,onComment,onShare,onOpenProfi
       <View style={p.authorRow}>
         <View>
           <TouchableOpacity onPress={onOpenProfile}>
-            {post.authorPhoto
-              ? <Image source={{uri:post.authorPhoto}} style={[p.avatar,{overflow:'hidden'}]} resizeMode="cover"/>
-              : <View style={[p.avatar,{backgroundColor:post.authorColor}]}>
-                  <Text style={p.avatarTxt}>{post.authorInitials}</Text>
-                </View>
-            }
+            <AuthorAvatar
+              authorId={post.authorId}
+              name={post.authorName}
+              snapshot={post.authorPhoto}
+              initials={post.authorInitials}
+              color={post.authorColor}
+              style={p.avatar}
+              txtStyle={p.avatarTxt}
+            />
           </TouchableOpacity>
           {/* Connect straight from the feed. The badge is only shown when it
               would do something, so it vanishes once you are connected rather
@@ -467,12 +515,17 @@ export function PostCard({post,showLocation,onLike,onComment,onShare,onOpenProfi
       {!!post.repostOf&&(
         <View style={p.repostCard}>
           <View style={{flexDirection:'row',alignItems:'center',gap:8,marginBottom:8}}>
-            {post.repostOf.authorPhoto
-              ? <Image source={{uri:post.repostOf.authorPhoto}} style={{width:28,height:28,borderRadius:14}} resizeMode="cover"/>
-              : <View style={{width:28,height:28,borderRadius:14,backgroundColor:post.repostOf.authorColor,alignItems:'center',justifyContent:'center'}}>
-                  <Text style={{color:c.white,fontSize:11,fontWeight:'700'}}>{post.repostOf.authorInitials}</Text>
-                </View>
-            }
+            {/* Same rule for the quoted author: a reshare that showed the
+                wrong face was the same bug one level down. */}
+            <AuthorAvatar
+              authorId={post.repostOf.authorId}
+              name={post.repostOf.authorName}
+              snapshot={post.repostOf.authorPhoto}
+              initials={post.repostOf.authorInitials}
+              color={post.repostOf.authorColor}
+              style={{width:28,height:28,borderRadius:14}}
+              txtStyle={{color:c.white,fontSize:11,fontWeight:'700'}}
+            />
             <View style={{flex:1}}>
               <Text style={{fontSize:13,fontWeight:'700',color:c.text}}>{post.repostOf.authorName}</Text>
               <Text style={{fontSize:11,color:c.textMuted}}>{formatRelativeTime(post.repostOf.createdAt, post.repostOf.time)}</Text>

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { supabase } from './supabase';
-import { setUser } from './userStore';
+import { setUser, beginSession } from './userStore';
 import { syncProfileAfterSignIn } from './profileSync';
 
 /**
@@ -69,7 +69,9 @@ export async function handleAuthUrl(url: string): Promise<AuthLinkResult> {
 
   const u = data.user;
   if (u) {
-    setUser({ id: u.id, email: u.email || '' });
+    // See beginSession in userStore: a merge here carried one account's
+    // profile into the next.
+    beginSession(u.id, u.email || '');
     await syncProfileAfterSignIn(u.id);
   }
   return { kind: 'signedIn', recovery: p.type === 'recovery' };

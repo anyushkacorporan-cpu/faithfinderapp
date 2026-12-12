@@ -9,7 +9,7 @@ import { buildEventShareText } from '../src/lib/shareLinks';
 import { addPost } from '../src/lib/postsStore';
 import { getUser } from '../src/lib/userStore';
 import { toggleSaveEvent, addAttending, removeAttending, useEventActions } from '../src/lib/eventActionsStore';
-import { getEvents, seatsLeft } from '../src/lib/eventsStore';
+import { seatsLeft, useEvents } from '../src/lib/eventsStore';
 import { registrationClosed } from '../src/lib/eventTime';
 import { useConnections } from '../src/lib/connectionsStore';
 import { searchPeople, getProfile, PersonResult } from '../src/lib/profilesStore';
@@ -26,11 +26,27 @@ import { useToast } from '../src/components/Toast';
 import { hideEvent } from '../src/lib/hiddenStore';
 import { submitReport } from '../src/lib/moderationApi';
 import { CroppedImage } from '../src/components/CroppedImage';
+import { GoneNotice } from '../src/components/GoneNotice';
 export default function EventDetailScreen() {
   const c = useThemeColors();
   const s = makeStyles(c);
   const params = useLocalSearchParams<{ id:string; title:string; description:string; date:string; location:string; type:string; price:string; organizer:string; }>();
-  const fullEvent = getEvents().find(e => e.id === params.id);
+  // useEvents, not getEvents. The plain read never subscribed, so this
+  // screen was stuck with whatever happened to be in memory when it
+  // mounted -- and, more to the point here, an event that had simply not
+  // loaded yet was indistinguishable from one that had been deleted.
+  const allEvents = useEvents();
+  const fullEvent = allEvents.find(e => e.id === params.id);
+  /*
+   * Deleted, as opposed to not loaded yet.
+   *
+   * The store holding other events is what separates the two: an empty
+   * store means nothing has arrived, so nothing is claimed. A card tap
+   * always carries a title and the rest on the route and can render from
+   * those; a notification tap carries only an id, so with no event and no
+   * title there is genuinely nothing to show.
+   */
+  const eventGone = !fullEvent && allEvents.length > 0 && !params.title;
   const remaining = fullEvent ? seatsLeft(fullEvent) : null;
   const soldOut = remaining === 0;
   const user = getUser();
@@ -307,6 +323,10 @@ export default function EventDetailScreen() {
     Image.getSize(venuePhotoUri, (w, h) => { if (w > 0 && h > 0) setVenueRatio(w / h); }, () => {});
   }, [venuePhotoUri]);
 
+  // After the hooks, so the hook order never changes between renders.
+  if (eventGone) {
+    return <GoneNotice message={t('eventGone')} icon="calendar-outline" />;
+  }
 
   return (
     <>
