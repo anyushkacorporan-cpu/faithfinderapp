@@ -149,6 +149,30 @@ on conflict (filename) do nothing;
 -- Nobody using the app has any business reading these, so: admins only.
 -- 19_security_advisor.sql exists because tables without RLS are a hole, and
 -- these are no exception just because they hold filenames.
+-- ── 50 and 51, by evidence rather than by assumption ──────────────────────
+--
+-- These two are not in the backfill above, because they are the ones
+-- actually in doubt. But each of them ends with a self-recording line that
+-- is guarded on mark_applied() existing -- so if they were pasted BEFORE
+-- this file, as they were on the first database to get all three, that line
+-- correctly did nothing and they look outstanding when they are not.
+--
+-- So look for what they do rather than take anybody's word: 50 creates a
+-- policy, 51 adds a column. If the work is there, record it. If it is not,
+-- this does nothing and pending_sql goes on asking for them, which is the
+-- answer that keeps being useful.
+do $$
+begin
+  if exists (select 1 from pg_policies
+             where tablename = 'tickets' and policyname = 'tickets_select_admin') then
+    perform mark_applied('50_admin_reads_tickets.sql');
+  end if;
+  if exists (select 1 from information_schema.columns
+             where table_name = 'events' and column_name = 'banner_crop') then
+    perform mark_applied('51_banner_crop.sql');
+  end if;
+end $$;
+
 alter table known_sql   enable row level security;
 alter table applied_sql enable row level security;
 
