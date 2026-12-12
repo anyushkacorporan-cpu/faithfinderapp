@@ -37,6 +37,7 @@ export type ProfileRow = {
   profile_photo?: string | null;
   cover_photo?: string | null;
   show_location?: boolean | null;
+  claimed_church_id?: string | null;
 };
 
 /** Initials from a display name, the same two-word rule the app uses. */
@@ -88,10 +89,11 @@ export function rowToSnapshot(row: ProfileRow | null | undefined):
     city: share ? (city || undefined) : '',
     state: share ? (state || undefined) : '',
     initials: initialsFor(name),
+    claimedChurchId: row.claimed_church_id || undefined,
   };
 }
 
 /** The columns the directory actually needs, for the select. */
 export const PROFILE_COLUMNS =
   'id,account_type,first_name,last_name,church_name,bio,location,'
-  + 'profile_photo,cover_photo,show_location';
+  + 'profile_photo,cover_photo,show_location,claimed_church_id';

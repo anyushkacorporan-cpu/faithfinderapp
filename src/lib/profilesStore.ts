@@ -36,6 +36,15 @@ export type ProfileSnapshot = {
   /** The gallery they curate in Edit Profile. Distinct from photos that came
    *  from their posts, which a viewer can already derive from the posts. */
   photos?: string[];
+  /**
+   * The directory church this account claimed, if it is a church and has.
+   *
+   * Carried so a church account can be sent to the church page rather than
+   * drawn as a person with a badge on it -- see the redirect in
+   * user-profile.tsx. Absent on a personal account, and on a church that
+   * has not claimed a listing, which has no church page to go to.
+   */
+  claimedChurchId?: string;
   /** Last time this snapshot was refreshed, so a newer one always wins. */
   updatedAt: number;
 };
@@ -82,7 +91,7 @@ export function publishProfile(p: Omit<ProfileSnapshot, 'updatedAt'>) {
 function sameProfile(a: ProfileSnapshot, b: ProfileSnapshot): boolean {
   const keys: (keyof ProfileSnapshot)[] = [
     'name','accountType','photo','cover','bio','city','state',
-    'color','initials','connectionCount',
+    'color','initials','connectionCount','claimedChurchId',
   ];
   if (!keys.every(k => a[k] === b[k])) return false;
   // photos is an array: === compares references, so a rebuilt list identical

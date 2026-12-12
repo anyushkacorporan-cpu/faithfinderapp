@@ -35,7 +35,24 @@ export default function OtherUserProfileScreen() {
   const displayName = params.name || 'User';
   const initials = params.initials || displayName.slice(0,2).toUpperCase();
   const color = params.color || c.gold;
-  const isChurch = params.type === 'church';
+  // What to display. Your own profile reads live from userStore; anyone
+  // else's comes from the directory, with the route params as a last resort
+  // for someone this device has never recorded.
+  const snapshot = useProfile(params.authorId, displayName);
+  /*
+   * Whether this is a church, decided in one place.
+   *
+   * It was `params.type === 'church'`, and five call sites computed that
+   * parameter five different ways: community.tsx sends post.authorType,
+   * which is 'personal' for a person; a few lines down the same file sends
+   * 'user' instead; connections.tsx forwards whatever a connection happens
+   * to store; CommentAvatar sends 'church' or 'user'; and ActivityList sent
+   * no type at all, so a church opened from the activity list was drawn as
+   * a person. The snapshot answers it from the account's own account_type,
+   * which is one answer whatever route was taken. The parameter is kept as
+   * the first-paint guess, before the fetch lands.
+   */
+  const isChurch = snapshot ? snapshot.accountType === 'church' : params.type === 'church';
   // Re-render when the block list changes so an unblock shows immediately.
   useBlocked();
   // Blocking has to hold here too. Their posts were hidden from the feeds and
@@ -81,10 +98,37 @@ export default function OtherUserProfileScreen() {
     if (isSelf) return;
     void fetchProfileIntoDirectory(params.authorId);
   }, [params.authorId, isSelf]);
-  // What to display. Your own profile reads live from userStore; anyone else's
-  // comes from the directory, with the route params as a last resort for
-  // someone this device has never recorded.
-  const snapshot = useProfile(params.authorId, displayName);
+
+  /*
+   * One layout per kind of account.
+   *
+   * A church account opened from Community landed here and was drawn as a
+   * person with a small "Church" badge on it, while the same church opened
+   * from the Churches tab got the real church page -- the photo pager, the
+   * About|Posts bar, the service times. Two different pages for one church,
+   * depending on where you tapped.
+   *
+   * So a church is sent to the church page, the same way this screen
+   * already sends you to your own profile when the account turns out to be
+   * yours. replace, not push, so Back returns to where you came from --
+   * Notifications, say -- rather than to this screen on the way past.
+   *
+   * A church that has not claimed a directory listing has no church page to
+   * go to, so it stays here and keeps the badge. Nothing to redirect to is
+   * a better reason to stay than a route parameter was.
+   */
+  const claimedChurchId = snapshot?.claimedChurchId;
+  useEffect(() => {
+    if (isSelf || !isChurch || !claimedChurchId) return;
+    router.replace({
+      pathname: '/church-detail',
+      params: {
+        // The same id shape the Churches tab uses for a directory church.
+        id: 'db_' + claimedChurchId,
+        name: snapshot?.name || displayName,
+      },
+    });
+  }, [isSelf, isChurch, claimedChurchId]);
   const view = {
     cover:        isSelf ? currentUser.coverPhoto   : snapshot?.cover,
     photo:        isSelf ? currentUser.profilePhoto : (snapshot?.photo || params.photo),

@@ -163,3 +163,75 @@ test('the directory is still what the profile screen reads', () => {
       field + ' is no longer drawn from the snapshot');
   }
 });
+
+// ---- one layout per kind of account ----------------------------------
+
+test('a claimed church listing rides along on the snapshot', () => {
+  const snap = rowToSnapshot({
+    id: 'ch-1', account_type: 'church', church_name: 'Grace Community Church',
+    claimed_church_id: '0000-aaaa',
+  });
+  assert.equal(snap!.claimedChurchId, '0000-aaaa');
+  assert.ok(PROFILE_COLUMNS.split(',').includes('claimed_church_id'),
+    'the select does not ask for it');
+});
+
+test('an unclaimed church, and a person, carry no listing', () => {
+  assert.equal(rowToSnapshot({
+    id: 'ch-2', account_type: 'church', church_name: 'New Church',
+  })!.claimedChurchId, undefined);
+  assert.equal(rowToSnapshot({
+    id: 'u-1', first_name: 'Annie',
+  })!.claimedChurchId, undefined);
+});
+
+test('a newly learned claim is not skipped as "nothing changed"', () => {
+  // publishProfile compares before writing. A field missing from that
+  // comparison would make the claim land in nothing.
+  const src = readFileSync(join(here, 'profilesStore.ts'), 'utf8');
+  const fn = src.slice(src.indexOf('function sameProfile'));
+  assert.match(fn.slice(0, fn.indexOf('\n}')), /'claimedChurchId'/,
+    'sameProfile ignores claimedChurchId, so a claim would never be stored');
+});
+
+test('the account type is decided by the account, not by the route', () => {
+  // It was params.type, and five call sites computed it five different
+  // ways: post.authorType ('personal'), 'church':'user', a connection's
+  // stored type, CommentAvatar's own, and ActivityList's nothing at all.
+  const src = readFileSync(join(here, '..', '..', 'app', 'user-profile.tsx'), 'utf8');
+  assert.match(src, /const isChurch = snapshot \? snapshot\.accountType === 'church' : params\.type === 'church';/,
+    'the layout is chosen from the route parameter again');
+  // And it must be resolved before isChurch reads it.
+  assert.ok(src.indexOf('const snapshot = useProfile(') < src.indexOf('const isChurch ='),
+    'isChurch reads the snapshot before it exists');
+});
+
+test('a church account is sent to the church page from wherever it opens', () => {
+  const src = readFileSync(join(here, '..', '..', 'app', 'user-profile.tsx'), 'utf8');
+  assert.match(src, /pathname: '\/church-detail'/, 'a church is still drawn as a person');
+  assert.match(src, /id: 'db_' \+ claimedChurchId/,
+    'the church page is not given the id shape the Churches tab uses');
+  // replace, so Back goes where you came from and not through this screen.
+  assert.match(src, /router\.replace\(\{\s*pathname: '\/church-detail'/,
+    'the redirect is pushed, so Back lands on this screen');
+  // A church with nothing to redirect to has to stay put.
+  assert.match(src, /if \(isSelf \|\| !isChurch \|\| !claimedChurchId\) return;/,
+    'an unclaimed church would be redirected to a page that does not exist');
+});
+
+test('every profile link carries the id the lookup needs', () => {
+  // ActivityList sent only a name, so the fetch could not run: a church
+  // opened from there was drawn as a person and showed nothing.
+  for (const f of [
+    join('..', 'components', 'ActivityList.tsx'),
+    join('..', '..', 'app', 'connections.tsx'),
+    join('..', '..', 'app', '(tabs)', 'community.tsx'),
+  ]) {
+    const src = readFileSync(join(here, f), 'utf8');
+    const at = src.indexOf("'/user-profile'");
+    assert.ok(at > 0, f + ' no longer links to a profile');
+    // Within the params of that first link.
+    const near = src.slice(at, at + 420);
+    assert.match(near, /authorId/, f + ' links to a profile without an id');
+  }
+});
