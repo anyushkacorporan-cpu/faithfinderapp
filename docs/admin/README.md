@@ -1,3 +1,26 @@
+# FourCircle admin
+
+`index.html` is the dashboard: sign in, a second factor from an
+authenticator app, and a list of what needs attention. Churches, Payouts,
+Refunds, Reports and Accounts hang off it.
+
+`reports.html` is the ORIGINAL moderation page, from before the dashboard
+existed. It still works and still signs in on its own -- which is the
+problem with it, because that sign-in has no second factor. It is kept
+here, unlinked, until its report queue is folded into the dashboard's
+Reports section; then this file goes.
+
+`vendor/supabase.js` is copied out of node_modules rather than loaded
+from a CDN. One fewer thing that has to be up, and nothing on the network
+can swap it for something else.
+
+This folder IS published. It sits under `docs/`, which GitHub Pages
+serves at fourcircle.app, so the dashboard is fourcircle.app/admin. The
+old note below said the opposite, because the folder used to be outside
+`docs/`.
+
+---
+
 # The moderation page
 
 `index.html` is the owner's report queue: every report filed from the app,
