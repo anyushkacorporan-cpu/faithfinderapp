@@ -270,6 +270,21 @@ async function record(action, targetType, targetId, detail) {
   if (error) console.error('audit log refused', action, error.message);
 }
 
+/**
+ * Push out whatever mail the last action put in the queue.
+ *
+ * Nothing depends on this working. The trigger wrote the row inside the same
+ * transaction as the decision, so the email is owed whether or not this call
+ * lands, and the next flush by anybody sends it. That is why a failure here
+ * is logged and swallowed rather than shown: telling an admin "the approval
+ * failed" because an email was slow would be a lie, and one they would act
+ * on by approving twice.
+ */
+async function flushMail() {
+  try { await callFn('account-notify', {}); }
+  catch (e) { console.warn('mail not flushed; it stays queued', e); }
+}
+
 /** Call one of the Supabase functions with the signed-in admin's token. */
 async function callFn(name, body) {
   const { data: { session } } = await sb.auth.getSession();
@@ -710,14 +725,20 @@ async function loadChurches() {
         if (error) throw error;
         await record('church.approve_without_listing', 'profile', id, { name });
       } else {
-        const why = window.prompt('Why is this being rejected? (optional)') ?? null;
-        if (why === null) return;
+        // Not optional any more, and not a note to self: this sentence is
+        // emailed to the church verbatim, so it is asked for in those words.
+        const why = (window.prompt(
+          'Why is this being rejected? The church is emailed this, so write '
+          + 'it to them.') ?? '').trim();
+        if (!why) return;
         btn.disabled = true;
         const { error } = await sb.from('profiles')
-          .update({ verification_status: 'rejected' }).eq('id', id);
+          .update({ verification_status: 'rejected', verification_note: why })
+          .eq('id', id);
         if (error) throw error;
         await record('church.reject', 'profile', id, { name, reason: why });
       }
+      await flushMail();
       await refresh();
     });
   } catch (e) { oops(e); }
@@ -781,9 +802,19 @@ async function loadPayouts() {
         await record('payout.send', 'event', id, { title, amount: out.amount ?? null });
         if (out.warning) window.alert(out.warning);
       } else {
-        window.alert('The reminder email is not wired up yet.');
-        return;
+        if (!sure('Email ' + title + "'s organiser to ask them to connect a "
+          + 'payout account?')) return;
+        btn.disabled = true;
+        // The database decides whether this is allowed: it refuses an
+        // organiser who already has an account connected, and refuses a
+        // second reminder about the same event inside three days. Both come
+        // back as a plain sentence, which wire() shows.
+        const { data: to, error } = await sb.rpc('queue_connect_reminder',
+          { p_event_id: id });
+        if (error) throw error;
+        await record('payout.remind', 'event', id, { title, to });
       }
+      await flushMail();
       await refresh();
     });
   } catch (e) { oops(e); }

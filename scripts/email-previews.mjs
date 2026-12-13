@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Write every event email to a file you can open in a browser.
+ * Write every email to a file you can open in a browser.
  *
  * Checking an email by sending one means a round trip through Resend and an
  * inbox for every comma moved. These render the same functions the server
@@ -19,6 +19,10 @@ import { join } from 'node:path';
 import {
   renderHtml, renderText, subjectFor,
 } from '../supabase/functions/_shared/eventEmail.ts';
+import {
+  renderHtml as renderAccountHtml, renderText as renderAccountText,
+  subjectFor as accountSubjectFor,
+} from '../supabase/functions/_shared/accountEmail.ts';
 
 const OUT = 'email-previews';
 mkdirSync(OUT, { recursive: true });
@@ -74,15 +78,41 @@ for (const [kind, ev, tk, ch] of cases) {
   }
 }
 
+// ── The emails that are about an account, not an event ────────────────────
+//
+// No photo variants: none of these carries one. The pairs that matter here
+// are different: an approval that made it into the directory and one that
+// did not, and a payout against a reminder.
+const accountCases = [
+  ['claim_approved', { name: 'Grace Community Church', listed: true }],
+  ['claim_approved-not-listed',
+    { name: 'Living Church', listed: false }, 'claim_approved'],
+  ['claim_rejected', { name: 'Living Church',
+    reason: 'We could not match this address to the church at that name.' }],
+  ['payout_sent', { name: 'Grace Community Church',
+    eventTitle: 'Women\u2019s Conference 2026', amount: '$226.00' }],
+  ['connect_reminder', { name: 'Sam Torres',
+    eventTitle: 'Bible Study in the Bronx', amount: '$55.00' }],
+];
+
+for (const [name, facts, kindOverride] of accountCases) {
+  const kind = kindOverride ?? name;
+  writeFileSync(join(OUT, `${name}.html`), renderAccountHtml(kind, facts));
+  writeFileSync(join(OUT, `${name}.txt`),
+    `Subject: ${accountSubjectFor(kind, facts)}\n\n${renderAccountText(kind, facts)}\n`);
+  index.push({ name, kind, withPhoto: true,
+    subject: accountSubjectFor(kind, facts) });
+}
+
 // One page that links to the rest, so there is a single file to open.
 writeFileSync(join(OUT, 'index.html'), `<!doctype html><html><head><meta charset="utf-8">
-<title>FourCircle event emails</title>
+<title>FourCircle emails</title>
 <style>
  body{font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif;margin:40px auto;max-width:640px;color:#1a1a2e}
  h1{font-family:Georgia,serif;font-weight:400}
  li{margin:10px 0} code{color:#6b6b76}
 </style></head><body>
-<h1>FourCircle event emails</h1>
+<h1>FourCircle emails</h1>
 <p>Rendered from the same code the server sends. Open each one to check it.</p>
 <ul>
 ${index.map(i => `  <li><a href="${i.name}.html">${i.subject}</a>${i.withPhoto ? '' : ' <code>(no cover photo)</code>'} &middot; <a href="${i.name}.txt">text</a></li>`).join('\n')}
