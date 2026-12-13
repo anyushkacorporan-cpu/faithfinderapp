@@ -124,10 +124,29 @@ begin
   end loop;
 end $$;
 
+-- church_profiles is an UPDATE, not an insert: the row is created by
+-- grant_church_claim when a claim is approved, and the church edits it
+-- afterwards. A suspended church that could still rewrite its own public
+-- page is the same hole as the bio freeze below, one level up -- the page a
+-- church controls is read by more people than its profile is.
+alter table church_profiles enable row level security;
+drop policy if exists church_profiles_not_suspended on church_profiles;
+create policy church_profiles_not_suspended on church_profiles
+  as restrictive for update
+  to authenticated using (not is_suspended());
+
 -- Deliberately NOT on `reports`. Someone who has been suspended for
 -- arguing can still be the person who spots something that genuinely needs
 -- taking down, and a moderation tool that silences reports loses more than
 -- it gains.
+--
+-- AND NOT ENOUGH ON `tickets`, WHICH IS WORTH KNOWING. The policy above
+-- stops a FREE registration, because the phone inserts those itself. A PAID
+-- ticket is inserted by the payments function as the service role, which
+-- bypasses RLS entirely -- so the check for that one lives in
+-- functions/payments/index.ts, before the card is charged. Two places,
+-- because there are genuinely two roads in; see 48_ticket_mail_queue.sql,
+-- which had to solve the same split.
 
 
 -- ── What a suspended account cannot change ───────────────────────────────

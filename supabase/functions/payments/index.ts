@@ -443,6 +443,27 @@ Deno.serve(async (req) => {
     const total = Math.ceil(((subtotal + totalFee + STRIPE_FLAT) / (1 - STRIPE_RATE)) * 100 - 1e-9) / 100;
     const processingFee = +(total - subtotal - totalFee).toFixed(2);
 
+    // A suspended buyer is refused here, not by a policy.
+    //
+    // 60_suspension.sql puts a restrictive policy on tickets, which stops a
+    // FREE registration, because the phone inserts those itself through RLS.
+    // A paid ticket is inserted below by the service role, which bypasses
+    // RLS entirely -- so without this check, suspension would block free
+    // events and quietly allow paid ones. That is the worse half to leave
+    // open, and the inconsistency is the kind nobody finds until it matters.
+    //
+    // Before the charge, not after: refusing someone and taking their money
+    // in the same request is not a failure mode worth having.
+    const { data: suspended } = await admin
+      .from('profiles')
+      .select('suspended_until')
+      .eq('id', user.id)
+      .maybeSingle();
+    const until = suspended?.suspended_until as string | null | undefined;
+    if (until && (until === 'infinity' || new Date(until) > new Date())) {
+      return json({ error: 'Your account is suspended, so you cannot buy tickets.' }, 403);
+    }
+
     const ticketId = crypto.randomUUID();
     const codes = Array.from({ length: quantity }, () => newTicketCode());
 
