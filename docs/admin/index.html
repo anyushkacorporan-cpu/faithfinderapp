@@ -492,11 +492,10 @@ async function refresh() {
 // is the right place, then approve. approve_church_registration() makes the
 // row, links it to the account and grants ownership in one go.
 //
-// The address is typed here rather than read off the registration. The
-// registration form does ask for one, but it never reaches the server -- see
-// the note in the commit -- so for now the reviewer reads it off the church's
-// email or website and types it. When the address does come up with the
-// registration, this box pre-fills from it and nothing else changes.
+// The box pre-fills with the address the church typed at registration, and
+// stays editable, because what a church types is not always what a geocoder
+// can find. Nothing is listed on the strength of the typed text alone: the
+// match has to come back and be looked at first.
 
 /** Look an address up. Nominatim: free, no key, and the same data behind the
  *  directory we are adding to. One lookup per click, well inside their one-a-
@@ -573,8 +572,11 @@ async function loadChurches() {
       // directory row with coordinates in it; asking for an address there
       // would invite someone to make a second listing for the same church.
       const finder = r.unmatched ? '<div class="finder">'
-        + '<label>Address, to put it in the directory'
-        + '<input class="addr" placeholder="123 Faith St, Glen Cove, NY 11542"></label>'
+        + '<label>' + (r.claimed_address
+            ? 'Address, as the church typed it — correct it if it does not find'
+            : 'Address, to put it in the directory')
+        + '<input class="addr" value="' + esc(r.claimed_address || '') + '"'
+        + ' placeholder="123 Faith St, Glen Cove, NY 11542"></label>'
         + '<div class="acts"><button data-act="find">Find on the map</button></div>'
         + '<p class="match"></p></div>' : '';
       return '<div class="item" data-id="' + esc(r.profile_id) + '"'
@@ -587,6 +589,7 @@ async function loadChurches() {
         + fact('Phone', r.phone || '—')
         + fact('Website', r.website || '—')
         + fact('Denomination', r.denomination || '—')
+        + (r.unmatched ? '' : fact('Address given', r.claimed_address || '—'))
         + (r.directory_name ? fact('Directory match', r.directory_name + ' — ' + (r.directory_address || '')) : '')
         + fact('Submitted', day(r.submitted_at))
         + fact('Answer due', day(r.answer_due_at))
