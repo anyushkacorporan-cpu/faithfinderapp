@@ -292,7 +292,7 @@ async function callFn(name, body) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      apikey: cfg.anonKey,
+      apikey: anonKey,
       Authorization: 'Bearer ' + (session?.access_token || ''),
     },
     body: JSON.stringify(body),
@@ -308,15 +308,65 @@ const sure = msg => window.confirm(msg);
 const fail = (id, msg) => { const e = $(id); e.textContent = msg; e.classList.remove('hide'); };
 const clearFail = id => $(id).classList.add('hide');
 
-if (!cfg.anonKey || cfg.anonKey.startsWith('PASTE')) {
-  document.querySelector('.wrap').innerHTML =
-    '<div class="card"><h2 style="margin-top:0">One thing first</h2>' +
-    '<p class="muted small">Open <code>admin/config.js</code> and paste your Supabase ' +
-    '<strong>anon public</strong> key into it. Project Settings → API.</p></div>';
-  throw new Error('config.js not filled in');
+/**
+ * The anon key, from config.js or from whoever is standing here.
+ *
+ * It used to be config.js only, which meant editing a file in the repository,
+ * committing it, and waiting for GitHub Pages to rebuild before the site
+ * would do anything at all. That is a lot of ceremony for a value that is
+ * public by design -- the same key ships inside the phone app, where anyone
+ * can read it -- and it has to be got right before there is any way to tell
+ * whether it is right.
+ *
+ * So the page asks for it instead, and remembers it in this browser. Filling
+ * config.js still works and still wins: it is the way to set this once for
+ * everybody rather than once per browser.
+ *
+ * Nothing is weakened by holding it here. The key grants nothing on its own;
+ * every table is behind row-level security and every admin query ends in
+ * is_admin(). A service role key would be another matter, which is why the
+ * box below refuses one outright.
+ */
+const KEY_STORE = 'fourcircle_admin_anon_key';
+const fromFile = cfg.anonKey && !cfg.anonKey.startsWith('PASTE') ? cfg.anonKey : '';
+let anonKey = fromFile;
+if (!anonKey) {
+  try { anonKey = localStorage.getItem(KEY_STORE) || ''; } catch { anonKey = ''; }
 }
 
-const sb = createClient(cfg.url, cfg.anonKey, {
+if (!anonKey) {
+  document.querySelector('.wrap').innerHTML =
+    '<div class="card"><h2 style="margin-top:0">One thing first</h2>'
+    + '<p class="muted small">Paste your Supabase <strong>anon public</strong> key. '
+    + 'Supabase dashboard &rarr; Project Settings &rarr; API &rarr; "anon public". '
+    + 'This browser will remember it.</p>'
+    + '<label>Anon public key<input id="k" type="text" autocomplete="off" '
+    + 'spellcheck="false"></label>'
+    + '<p class="err hide" id="k-err"></p>'
+    + '<button id="k-go" style="width:100%;margin-top:12px">Save and carry on</button>'
+    + '<p class="muted small" style="margin-top:14px">It is safe in a browser: '
+    + 'the same key ships inside the app. To set it once for everybody instead, '
+    + 'fill in <code>admin/config.js</code>.</p></div>';
+  const go = () => {
+    const v = ($('k').value || '').trim();
+    // The one mistake worth catching, and the only one that matters: a
+    // service role key bypasses every policy in the database, and pasting
+    // one into a web page publishes it to anybody who opens the page.
+    if (/service_role/i.test(v) || /"role"\s*:\s*"service_role"/.test(v)) {
+      fail('k-err', 'That is a service role key. It must never go in a browser. '
+        + 'Use the one labelled "anon public".');
+      return;
+    }
+    if (v.length < 20) { fail('k-err', 'That does not look like a key.'); return; }
+    try { localStorage.setItem(KEY_STORE, v); } catch { /* reload will ask again */ }
+    location.reload();
+  };
+  $('k-go').onclick = go;
+  $('k').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  throw new Error('no anon key yet');
+}
+
+const sb = createClient(cfg.url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 
