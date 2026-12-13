@@ -102,6 +102,13 @@
 
   .err { color: var(--red); font-size: 13px; margin: 8px 0 0; }
   .ok  { color: var(--green); font-size: 13px; margin: 8px 0 0; }
+  .finder { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
+  .finder label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .finder input { margin-top: 4px; }
+  .finder .acts { margin-top: 8px; }
+  .match { font-size: 13px; margin: 8px 0 0; color: var(--muted); }
+  .match.okline { color: var(--green); }
+  .match.warnline { color: #8a5a00; }
   .hide { display: none !important; }
 
   .qrbox { text-align: center; padding: 12px; background: var(--soft); border-radius: 10px; }
@@ -471,6 +478,82 @@ async function refresh() {
 }
 
 // ── Churches ──────────────────────────────────────────────────────────
+//
+// Two kinds of request arrive here and approving them does different things.
+//
+// A CLAIM names a row that is already in the directory, among the 235,147 the
+// OpenStreetMap import brought in. Approving it is one column: the trigger
+// grant_church_claim() hands the account ownership of that row.
+//
+// A REGISTRATION is a church the import does not have. There is nothing to
+// hand over, so approving it has to CREATE the listing -- and a listing needs
+// coordinates, because the Churches tab's default view is a distance search.
+// So a registration gets an address box: find it on the map, check the match
+// is the right place, then approve. approve_church_registration() makes the
+// row, links it to the account and grants ownership in one go.
+//
+// The address is typed here rather than read off the registration. The
+// registration form does ask for one, but it never reaches the server -- see
+// the note in the commit -- so for now the reviewer reads it off the church's
+// email or website and types it. When the address does come up with the
+// registration, this box pre-fills from it and nothing else changes.
+
+/** Look an address up. Nominatim: free, no key, and the same data behind the
+ *  directory we are adding to. One lookup per click, well inside their one-a-
+ *  second limit. The browser's own Referer identifies the site; nothing about
+ *  the admin or the church is sent beyond the address itself. */
+async function geocode(q) {
+  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1'
+    + '&countrycodes=us&addressdetails=1&q=' + encodeURIComponent(q);
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error('The map lookup did not answer (' + res.status + '). Try again in a moment.');
+  const out = await res.json();
+  // Parsed defensively on purpose: every field below is read through a guard,
+  // so a shape that is not quite what is expected gives "no match" rather than
+  // a listing at latitude null.
+  const hit = Array.isArray(out) ? out[0] : null;
+  if (!hit) return null;
+  const lat = Number(hit.lat), lng = Number(hit.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const a = hit.address || {};
+  return {
+    lat, lng,
+    label: String(hit.display_name || q),
+    line: [a.house_number, a.road].filter(Boolean).join(' ') || null,
+    city: a.city || a.town || a.village || a.hamlet || a.suburb || null,
+    state: stateCode(a, q),
+    zip: a.postcode || null,
+  };
+}
+
+// churches.state holds two-letter codes -- the OSM import's own, what
+// churches_state_idx is built on, and what the Churches tab's state filter
+// compares against. Nominatim says "New York". Storing that would put the
+// church in the directory and leave it invisible to anyone filtering by state,
+// which is a worse failure than not listing it, because it looks fine.
+//
+// The codes below are src/lib/filters.ts's list, which is the list the filter
+// actually offers.
+const STATE_CODES = {'Alabama':'AL','Alaska':'AK','Arizona':'AZ','Arkansas':'AR','California':'CA','Colorado':'CO','Connecticut':'CT','Delaware':'DE','District of Columbia':'DC','Florida':'FL','Georgia':'GA','Hawaii':'HI','Idaho':'ID','Illinois':'IL','Indiana':'IN','Iowa':'IA','Kansas':'KS','Kentucky':'KY','Louisiana':'LA','Maine':'ME','Maryland':'MD','Massachusetts':'MA','Michigan':'MI','Minnesota':'MN','Mississippi':'MS','Missouri':'MO','Montana':'MT','Nebraska':'NE','Nevada':'NV','New Hampshire':'NH','New Jersey':'NJ','New Mexico':'NM','New York':'NY','North Carolina':'NC','North Dakota':'ND','Ohio':'OH','Oklahoma':'OK','Oregon':'OR','Pennsylvania':'PA','Rhode Island':'RI','South Carolina':'SC','South Dakota':'SD','Tennessee':'TN','Texas':'TX','Utah':'UT','Vermont':'VT','Virginia':'VA','Washington':'WA','West Virginia':'WV','Wisconsin':'WI','Wyoming':'WY'};
+
+function stateCode(a, typed) {
+  // 1. The ISO code, when the response carries one: 'US-NY' -> 'NY'.
+  const iso = a['ISO3166-2-lvl4'] || a['ISO3166-2-lvl3'] || '';
+  const m = /^US-([A-Z]{2})$/.exec(String(iso));
+  if (m) return m[1];
+  // 2. Already a code.
+  const st = String(a.state || '').trim();
+  if (/^[A-Z]{2}$/.test(st)) return st;
+  // 3. The name, through the filter's own list.
+  if (STATE_CODES[st]) return STATE_CODES[st];
+  // 4. What the reviewer typed, e.g. '... Glen Cove, NY 11542'.
+  const t = /\b([A-Z]{2})\b(?:\s+\d{5})?\s*$/.exec(String(typed || '').trim());
+  if (t && Object.values(STATE_CODES).includes(t[1])) return t[1];
+  // Null, not a guess. A wrong code is worse than none: none only costs this
+  // church its place in the state filter, a wrong one files it in Ohio.
+  return null;
+}
+
 async function loadChurches() {
   try {
     const { data, error } = await sb.from('pending_claims').select('*');
@@ -481,14 +564,21 @@ async function loadChurches() {
     if (!rows.length) return nothing('No church is waiting for an answer.');
 
     paint(rows.map(r => {
-      // A claim names a row in the directory; a registration names none.
-      // Approving them does different things, so the card says which.
       const kind = r.unmatched
         ? '<span class="tag warn">New church — not in the directory</span>'
         : '<span class="tag">Claiming an existing listing</span>';
       const taken = r.already_claimed_by_other
         ? '<span class="tag bad">Already claimed by someone else</span>' : '';
-      return '<div class="item" data-id="' + esc(r.profile_id) + '">'
+      // The address box belongs only to a registration. A claim already has a
+      // directory row with coordinates in it; asking for an address there
+      // would invite someone to make a second listing for the same church.
+      const finder = r.unmatched ? '<div class="finder">'
+        + '<label>Address, to put it in the directory'
+        + '<input class="addr" placeholder="123 Faith St, Glen Cove, NY 11542"></label>'
+        + '<div class="acts"><button data-act="find">Find on the map</button></div>'
+        + '<p class="match"></p></div>' : '';
+      return '<div class="item" data-id="' + esc(r.profile_id) + '"'
+        + ' data-new="' + (r.unmatched ? '1' : '') + '">'
         + '<h3>' + esc(r.claimed_name_typed || '(no name given)') + '</h3>'
         + '<div class="sub">' + kind + ' ' + taken + '</div>'
         + '<dl class="facts">'
@@ -501,24 +591,89 @@ async function loadChurches() {
         + fact('Submitted', day(r.submitted_at))
         + fact('Answer due', day(r.answer_due_at))
         + '</dl>'
+        + finder
         + '<div class="acts">'
         + '<button class="primary" data-act="approve">Approve</button>'
+        + (r.unmatched ? '<button data-act="approve-nolist">Approve without a listing</button>' : '')
         + '<button class="danger" data-act="reject">Reject</button>'
         + '</div></div>';
     }).join(''));
 
     wire('[data-act]', async (btn, item) => {
       const id = item.dataset.id;
+      const isNew = !!item.dataset.new;
       const name = item.querySelector('h3').textContent;
-      if (btn.dataset.act === 'approve') {
-        if (!sure('Approve ' + name + '?')) return;
+      const act = btn.dataset.act;
+
+      if (act === 'find') {
+        const q = item.querySelector('.addr').value.trim();
+        const out = item.querySelector('.match');
+        if (!q) { out.textContent = 'Type the address first.'; out.className = 'match warnline'; return; }
+        btn.disabled = true;
+        out.textContent = 'Looking…'; out.className = 'match';
+        try {
+          const found = await geocode(q);
+          if (!found) {
+            out.textContent = 'No match. Try a simpler address — street, city, state.';
+            out.className = 'match warnline';
+            delete item.dataset.found;
+          } else {
+            item.dataset.found = JSON.stringify(found);
+            out.textContent = 'Found: ' + found.label;
+            out.className = 'match okline';
+          }
+        } finally { btn.disabled = false; }
+        return;
+      }
+
+      if (act === 'approve') {
+        if (isNew) {
+          // A registration cannot be approved into the directory without a
+          // place on the map. Refusing here rather than in the database keeps
+          // the reason readable.
+          const found = item.dataset.found ? JSON.parse(item.dataset.found) : null;
+          if (!found) {
+            window.alert('Find the address on the map first, and check the match is '
+              + 'the right place. If you cannot find it, use "Approve without a listing".');
+            return;
+          }
+          if (!sure('Approve ' + name + ' and list it at:\n\n' + found.label + '?')) return;
+          btn.disabled = true;
+          const typed = item.querySelector('.addr').value.trim();
+          const { data, error } = await sb.rpc('approve_church_registration', {
+            p_profile_id: id, p_lat: found.lat, p_lng: found.lng,
+            p_address: found.line || typed, p_city: found.city,
+            p_state: found.state, p_zip: found.zip,
+          });
+          if (error) throw error;
+          await record('church.approve_registration', 'profile', id,
+            { name, church_id: data, matched: found.label, typed,
+              lat: found.lat, lng: found.lng });
+        } else {
+          if (!sure('Approve ' + name + '?')) return;
+          btn.disabled = true;
+          const { error } = await sb.from('profiles')
+            .update({ verification_status: 'approved' }).eq('id', id);
+          if (error) throw error;
+          await record('church.approve', 'profile', id, { name });
+        }
+      } else if (act === 'approve-nolist') {
+        // She asked for this: a church whose address cannot be resolved should
+        // not be left waiting. It is approved -- badge, notification, account
+        // type -- and simply has no directory listing yet, which the audit log
+        // says in as many words so it can be found and finished later.
+        if (!sure('Approve ' + name + ' WITHOUT putting it in the directory?\n\n'
+          + 'The church is verified and told, but will not appear in the Churches '
+          + 'tab until a listing is added.')) return;
+        btn.disabled = true;
         const { error } = await sb.from('profiles')
-          .update({ verification_status: 'approved' }).eq('id', id);
+          .update({ verification_status: 'approved', account_type: 'church' }).eq('id', id);
         if (error) throw error;
-        await record('church.approve', 'profile', id, { name });
+        await record('church.approve_without_listing', 'profile', id, { name });
       } else {
         const why = window.prompt('Why is this being rejected? (optional)') ?? null;
         if (why === null) return;
+        btn.disabled = true;
         const { error } = await sb.from('profiles')
           .update({ verification_status: 'rejected' }).eq('id', id);
         if (error) throw error;
