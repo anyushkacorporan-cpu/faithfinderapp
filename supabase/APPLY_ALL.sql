@@ -863,16 +863,49 @@ on conflict (user_id) do nothing;
 -- finish, find an empty dashboard, and go looking for the reason in the
 -- policies.
 do $$
-declare addr text;
+declare
+  addr  text;
+  list  text;
+  extra bigint;
 begin
   select email into addr from _fc_admin;
-  if not exists (select 1 from admins a join auth.users u on u.id = a.user_id
-                  where lower(u.email) = lower(addr)) then
-    raise exception
-      'No FourCircle account signs in with %. Nothing has been applied. '
-      'Check that address against the one you sign in with, correct the '
-      'CHANGE THIS line, and run the whole file again.', addr;
+  if exists (select 1 from admins a join auth.users u on u.id = a.user_id
+              where lower(u.email) = lower(addr)) then
+    return;
   end if;
+
+  -- Say which addresses WOULD work. Being told "that is not it" without
+  -- being told what is sends somebody off to hunt through the Supabase
+  -- dashboard for a list that is right here.
+  select string_agg(email, ', ' order by email)
+    into list
+    from (select email from auth.users
+           where coalesce(trim(email), '') <> ''
+           order by created_at limit 20) t;
+  select greatest(count(*) - 20, 0) into extra
+    from auth.users where coalesce(trim(email), '') <> '';
+
+  if list is null then
+    raise exception
+      'There are no accounts on this database at all, so nobody can be made '
+      'an admin. Sign up in the app first, then run this again. Nothing has '
+      'been applied.';
+  end if;
+
+  -- Composed into one string and raised with a single placeholder: RAISE
+  -- counts its own % markers, and '%%' is a literal percent sign, not a
+  -- third slot. Getting that wrong makes the guard itself fail to compile,
+  -- which is a worse error than the one it is trying to report.
+  raise exception '%', (
+    'No FourCircle account signs in with ' || addr
+    || '. Nothing has been applied.'
+    || E'
+
+These do: ' || list
+    || case when extra > 0 then ' (and ' || extra || ' more)' else '' end
+    || E'
+
+Put one of them on the CHANGE THIS line and run the whole file again.');
 end $$;
 
 commit;

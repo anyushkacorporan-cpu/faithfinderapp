@@ -13,6 +13,10 @@ FourCircle with. Run it.
 It prints a table at the end. The first row lists the administrators — your
 address should be there — and the rest should all say **yes**.
 
+If you run it without changing that line, it stops and tells you which
+addresses *would* work, so you can copy one of those in and run it again.
+Nothing is applied when it stops.
+
 If anything goes wrong it stops and changes nothing, so you can fix it and
 paste the same thing again. Running it twice is harmless.
 
