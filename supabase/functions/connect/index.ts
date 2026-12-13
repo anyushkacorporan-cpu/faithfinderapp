@@ -363,7 +363,7 @@ Deno.serve(async (req) => {
     const { data: due, error: dueErr } = await asCaller
       .from('payouts_due')
       .select('event_id, title, payable, status, payout_due_at, open_disputes, ' +
-              'stripe_account_id, stripe_payout_id')
+              'organizer_id, stripe_account_id, stripe_payout_id')
       .eq('event_id', eventId)
       .maybeSingle();
 
@@ -393,6 +393,33 @@ Deno.serve(async (req) => {
     }
     if (!due.stripe_account_id) {
       return json({ error: 'That organiser has not finished setting up payouts.' }, 409);
+    }
+
+    // A suspended organiser's money waits. The dashboard hides the button,
+    // but a hidden button is not a rule: this is the only place that can
+    // actually stop it, and a payout cannot be pulled back once Stripe has
+    // sent it.
+    //
+    // Their ticket holders keep their tickets and the event goes ahead --
+    // the people who bought are not the people who did anything wrong.
+    // Only the money waits, and only until the suspension is lifted.
+    //
+    // Read as the caller, through the same admin-only view the dashboard
+    // uses, so there is one definition of who counts as suspended.
+    const { data: outRow, error: outErr } = await asCaller
+      .from('suspended_organizers')
+      .select('organizer_id')
+      .eq('organizer_id', String(due.organizer_id ?? ''))
+      .maybeSingle();
+    if (outErr) {
+      console.error('suspension check failed', outErr.message);
+      return json({ error: 'Could not check that organiser. Please try again.' }, 502);
+    }
+    if (outRow) {
+      return json({
+        error: 'That organiser is suspended, so their payout is waiting. '
+             + 'Lift the suspension in Accounts to pay them.',
+      }, 409);
     }
 
     // Payouts here are USD only. events.currency permits CAD, create-event

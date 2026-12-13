@@ -4,6 +4,8 @@ import { rowToSnapshot, PROFILE_COLUMNS } from './profileDirectory';
 import type { ProfileRow } from './profileDirectory';
 import { getUser, setUser, User } from './userStore';
 import { toUser, toRow, isBlank } from './profileRow';
+import { fromRow } from './suspension';
+import type { Suspension } from './suspension';
 import { load, save } from './persist';
 import { syncBlocksAfterSignIn } from './blockStore';
 import { syncConnectionsAfterSignIn } from './connectionsStore';
@@ -320,4 +322,31 @@ export async function fetchProfileIntoDirectory(id?: string): Promise<void> {
   if (error || !data) return;
   const snapshot = rowToSnapshot(data as ProfileRow);
   if (snapshot) publishProfile(snapshot);
+}
+
+/**
+ * Is this account suspended, and why?
+ *
+ * Asked of the server rather than remembered, because a suspension can
+ * start or expire while the app is open and a stale copy is wrong in both
+ * directions: it would either lock somebody out after their week was up, or
+ * let them keep posting into a wall of refusals they cannot see the reason
+ * for.
+ *
+ * Returns null for a normal account, and also when the call fails. That is
+ * deliberate: this function only decides whether to show an explanation. It
+ * does not decide whether anyone may post — the database does that, and a
+ * network error must not turn into an accusation on somebody's screen.
+ */
+export async function fetchSuspension(): Promise<Suspension | null> {
+  const db = supabase();
+  if (!db) return null;
+  const { data, error } = await db.rpc('my_suspension');
+  if (error) {
+    // An older database has no my_suspension(). Not worth a visible error:
+    // there are no suspensions on it either.
+    return null;
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  return fromRow(row);
 }

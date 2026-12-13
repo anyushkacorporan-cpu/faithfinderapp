@@ -799,6 +799,13 @@ async function loadPayouts() {
   try {
     const { data, error } = await sb.from('payouts_due').select('*');
     if (error) throw error;
+    // Who among these organisers is suspended. One query rather than a
+    // column added to payouts_due, which is forty lines this does not need
+    // to restate and risk getting wrong.
+    const { data: outRows } = await sb.from('suspended_organizers')
+      .select('organizer_id, suspended_reason');
+    const suspended = {};
+    for (const o of outRows || []) suspended[o.organizer_id] = o.suspended_reason;
     let rows = (data || []).filter(r =>
       hit(r.title, searchText) || hit(r.organizer_name, searchText));
     if (filterValue === 'ready')   rows = rows.filter(r => r.is_due && r.stripe_account_id && !r.open_disputes);
@@ -822,6 +829,21 @@ async function loadPayouts() {
             + 'so there is nowhere to send the money.</div>';
       } else state = '<span class="tag warn">Ready to pay</span>';
 
+      // A suspended organiser's money waits. Their ticket holders keep their
+      // tickets and the event goes ahead -- the people who bought are not the
+      // people who did anything wrong -- but a payout cannot be pulled back
+      // once Stripe has sent it, so it is the one thing that must not happen
+      // automatically to an account you have just acted against.
+      const held = Object.prototype.hasOwnProperty.call(suspended, r.organizer_id);
+      if (held) {
+        state = '<span class="tag bad">Organiser suspended</span>';
+        why = '<div class="quote">This organiser is suspended, so the money is '
+            + 'waiting. Their ticket holders keep their tickets and the event '
+            + 'goes ahead. Lift the suspension in <strong>Accounts</strong> to '
+            + 'pay them.' + (suspended[r.organizer_id]
+                ? ' Suspended for: ' + esc(suspended[r.organizer_id]) : '') + '</div>';
+      }
+
       const payable = Number(r.payable ?? 0);
       return '<div class="item" data-id="' + esc(r.event_id) + '">'
         + '<h3>' + esc(r.title) + '</h3>'
@@ -835,9 +857,9 @@ async function loadPayouts() {
         + fact('To the organiser', '<strong>' + money(payable) + '</strong>')
         + '</dl>' + why
         + '<div class="acts">'
-        + (r.is_due && r.stripe_account_id && !r.open_disputes && r.status !== 'paid' && payable > 0
+        + (!held && r.is_due && r.stripe_account_id && !r.open_disputes && r.status !== 'paid' && payable > 0
             ? '<button class="primary" data-act="pay">Send ' + money(payable) + '</button>' : '')
-        + (!r.stripe_account_id
+        + (!held && !r.stripe_account_id
             ? '<button data-act="remind">Email a reminder to connect</button>' : '')
         + '</div></div>';
     }).join(''));
@@ -994,7 +1016,8 @@ async function loadAccounts() {
   try {
     const like = '%' + searchText.trim() + '%';
     const { data, error } = await sb.from('profiles')
-      .select('id, account_type, first_name, last_name, church_name, bio, location, verification_status, claimed_church_id')
+      .select('id, account_type, first_name, last_name, church_name, bio, location, '
+        + 'verification_status, claimed_church_id, suspended_until, suspended_reason')
       .or('first_name.ilike.' + like + ',last_name.ilike.' + like + ',church_name.ilike.' + like)
       .limit(25);
     if (error) throw error;
@@ -1011,24 +1034,71 @@ async function loadAccounts() {
       const name = r.church_name
         || [r.first_name, r.last_name].filter(Boolean).join(' ') || '(no name)';
       const mine = byUser[r.id] || [];
-      return '<div class="item" data-id="' + esc(r.id) + '">'
+      // A suspension in the past has already lifted itself. Reading the date
+      // rather than the column's presence is what makes that true on screen
+      // as well as in the database.
+      const until = r.suspended_until ? new Date(r.suspended_until) : null;
+      const out = !!until && (isNaN(until) || until > new Date());
+      const forever = out && (isNaN(until) || until.getFullYear() > 9000);
+      const state = !out ? ''
+        : forever ? '<span class="tag bad">banned</span>'
+        : '<span class="tag bad">suspended until ' + day(r.suspended_until) + '</span>';
+      return '<div class="item" data-id="' + esc(r.id) + '" data-name="' + esc(name) + '">'
         + '<h3>' + esc(name) + '</h3>'
         + '<div class="sub"><span class="tag">' + esc(r.account_type || 'personal') + '</span> '
         + (mine.length ? '<span class="tag bad">reported ' + mine.length + ' time'
             + (mine.length > 1 ? 's' : '') + '</span>' : '<span class="tag good">never reported</span>')
+        + ' ' + state
         + '</div>'
         + '<dl class="facts">'
         + fact('Location', r.location || '—')
         + fact('Verification', r.verification_status || 'none')
         + fact('Church listing', r.claimed_church_id ? 'linked' : 'none')
+        + (out ? fact('Suspended for', r.suspended_reason || '—') : '')
         + '</dl>'
         + (r.bio ? '<div class="quote">' + esc(r.bio) + '</div>' : '')
         + (mine.length ? '<div class="quote"><strong>Reports:</strong> '
             + esc(mine.map(x => x.reason).join(', ')) + '</div>' : '')
-        + '<div class="acts"><span class="sub">Suspend and ban are not built yet '
-        + '— they change what the whole app shows, so they are waiting on a decision.</span></div>'
-        + '</div>';
+        + '<div class="acts">'
+        + (out
+            ? '<button class="primary" data-act="lift">Lift the suspension</button>'
+            : '<button data-act="sus7">Suspend 7 days</button>'
+              + '<button data-act="sus30">Suspend 30 days</button>'
+              + '<button class="danger" data-act="ban">Ban</button>')
+        + '</div></div>';
     }).join(''));
+
+    wire('[data-act]', async (btn, item) => {
+      const id = item.dataset.id;
+      const name = item.dataset.name;
+      const act = btn.dataset.act;
+
+      if (act === 'lift') {
+        if (!sure('Let ' + name + ' post again?')) return;
+        btn.disabled = true;
+        const { error } = await sb.rpc('lift_suspension', { p_user_id: id });
+        if (error) throw error;
+        await record('account.lift', 'profile', id, { name });
+      } else {
+        const days = act === 'sus7' ? 7 : act === 'sus30' ? 30 : null;
+        // Asked for in these words because it is shown to them, not filed.
+        const why = (window.prompt(
+          'Why? ' + name + ' is shown this sentence when they try to post.'
+        ) ?? '').trim();
+        if (!why) return;
+        if (!sure(days
+          ? 'Stop ' + name + ' posting for ' + days + ' days?'
+          : 'BAN ' + name + ' permanently?\n\nThey keep their account and can '
+            + 'still sign in and read, but can never post again until you lift it.')) return;
+        btn.disabled = true;
+        const { error } = await sb.rpc('suspend_account',
+          { p_user_id: id, p_days: days, p_reason: why });
+        if (error) throw error;
+        await record(days ? 'account.suspend' : 'account.ban', 'profile', id,
+          { name, days, reason: why });
+      }
+      await loadAccounts();
+    });
   } catch (e) { oops(e); }
 }
 
