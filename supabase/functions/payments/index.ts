@@ -628,6 +628,14 @@ Deno.serve(async (req) => {
       requester_id: user.id,
       reason,
       respond_by: respondBy,
+      // Judged now and kept, because it cannot be judged later.
+      // policyAllows counts hours until the event starts, and an organiser
+      // has five business days to answer before this can be escalated -- so
+      // by review time the event has usually passed, every policy returns
+      // false, and recomputing would tell the reviewer the opposite of the
+      // truth about somebody who asked three weeks early. See
+      // 55_refund_policy_verdict.sql.
+      policy_required: policyRequires,
     });
     // The unique constraint on ticket_id is what makes asking twice harmless.
     if (insErr) {
