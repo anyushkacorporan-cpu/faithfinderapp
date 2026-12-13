@@ -54,14 +54,20 @@
   .card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--bg); }
   .signin { max-width: 380px; margin: 48px auto; }
 
-  .counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .count { border: 1px solid var(--line); border-radius: 12px; padding: 16px; text-align: left; }
-  .count .n { font-size: 30px; font-weight: 700; line-height: 1.1; }
-  .count .l { font-size: 13px; color: var(--muted); margin-top: 4px; }
-  .count.has .n { color: var(--gold); }
-
-  nav.sections { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
-  nav.sections button { padding: 14px; text-align: left; }
+  /* One list, not a row of counts and then a row of buttons saying the
+     same four words again. The number IS the way in. */
+  .rows { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .row {
+    display: flex; align-items: center; gap: 14px; width: 100%;
+    padding: 18px 18px; border: 0; border-radius: 0; background: var(--bg);
+    border-bottom: 1px solid var(--line); text-align: left;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: var(--soft); }
+  .row .name { font-size: 16px; font-weight: 700; flex: 1; }
+  .row .state { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .row.has .state { color: var(--gold); font-weight: 700; }
+  .row .chev { color: var(--line); font-size: 18px; line-height: 1; }
 
   .err { color: var(--red); font-size: 13px; margin: 8px 0 0; }
   .ok  { color: var(--green); font-size: 13px; margin: 8px 0 0; }
@@ -155,20 +161,20 @@
 
   <!-- ── Home ──────────────────────────────────────────────────────── -->
   <section id="view-home" class="hide">
-    <h2 style="margin-top:12px">Needs your attention</h2>
-    <div class="counts">
-      <div class="count" id="c-churches"><div class="n">–</div><div class="l">Churches waiting</div></div>
-      <div class="count" id="c-reports"><div class="n">–</div><div class="l">Open reports</div></div>
-      <div class="count" id="c-payouts"><div class="n">–</div><div class="l">Payouts ready</div></div>
+    <div class="rows" style="margin-top:20px">
+      <button class="row" data-section="churches">
+        <span class="name">Churches</span><span class="state" id="s-churches">–</span><span class="chev">›</span>
+      </button>
+      <button class="row" data-section="payouts">
+        <span class="name">Payouts</span><span class="state" id="s-payouts">–</span><span class="chev">›</span>
+      </button>
+      <button class="row" data-section="reports">
+        <span class="name">Reports</span><span class="state" id="s-reports">–</span><span class="chev">›</span>
+      </button>
+      <button class="row" data-section="accounts">
+        <span class="name">Accounts</span><span class="state">Search</span><span class="chev">›</span>
+      </button>
     </div>
-
-    <h2>Sections</h2>
-    <nav class="sections">
-      <button data-section="churches">Churches</button>
-      <button data-section="payouts">Payouts</button>
-      <button data-section="reports">Reports</button>
-      <button data-section="accounts">Accounts</button>
-    </nav>
     <p class="muted small" id="section-note" style="margin-top:14px"></p>
   </section>
 
@@ -238,16 +244,18 @@ async function route() {
   if (error || !row) { show('denied'); return; }
 
   $('who').textContent = session.user.email || '';
-  setCount('c-churches', row.churches_pending);
-  setCount('c-reports', row.reports_open);
-  setCount('c-payouts', row.payouts_ready);
+  // "1 waiting" rather than a bare 1 beside a word: the row already says
+  // which section it is, so the number should say what the number means.
+  setRow('churches', row.churches_pending, n => n + ' waiting', 'None waiting');
+  setRow('payouts', row.payouts_ready, n => n + ' ready to pay', 'None ready');
+  setRow('reports', row.reports_open, n => n + ' open', 'None open');
   show('home');
 }
 
-function setCount(id, n) {
-  const el = $(id);
-  el.querySelector('.n').textContent = String(n ?? 0);
-  el.classList.toggle('has', Number(n) > 0);
+function setRow(key, n, some, none) {
+  const count = Number(n ?? 0);
+  $('s-' + key).textContent = count > 0 ? some(count) : none;
+  document.querySelector('.row[data-section="' + key + '"]').classList.toggle('has', count > 0);
 }
 
 async function beginEnroll() {
@@ -308,7 +316,7 @@ const signOut = async () => { await sb.auth.signOut(); await route(); };
 $('signout').onclick = signOut;
 $('denied-out').onclick = signOut;
 
-for (const b of document.querySelectorAll('nav.sections button')) {
+for (const b of document.querySelectorAll('.row[data-section]')) {
   b.onclick = () => {
     $('section-note').textContent =
       b.dataset.section[0].toUpperCase() + b.dataset.section.slice(1)
