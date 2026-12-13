@@ -206,6 +206,9 @@
       <button class="row" data-section="payouts">
         <span class="name">Payouts</span><span class="state" id="s-payouts">–</span><span class="chev">›</span>
       </button>
+      <button class="row" data-section="refunds">
+        <span class="name">Refunds</span><span class="state" id="s-refunds">–</span><span class="chev">›</span>
+      </button>
       <button class="row" data-section="reports">
         <span class="name">Reports</span><span class="state" id="s-reports">–</span><span class="chev">›</span>
       </button>
@@ -213,6 +216,8 @@
         <span class="name">Accounts</span><span class="state">Search</span><span class="chev">›</span>
       </button>
     </div>
+    <!-- Not a row: there is nothing to tap into and nothing to do about it. -->
+    <p class="muted small" id="waitlist-line" style="margin-top:14px"></p>
     <p class="muted small" id="section-note" style="margin-top:14px"></p>
   </section>
 
@@ -333,11 +338,7 @@ async function route() {
   $('who').textContent = session.user.email || '';
   // A reload on #payouts should land on Payouts, not bounce to the list.
   const deep = location.hash.replace('#', '');
-  // "1 waiting" rather than a bare 1 beside a word: the row already says
-  // which section it is, so the number should say what the number means.
-  setRow('churches', row.churches_pending, n => n + ' waiting', 'None waiting');
-  setRow('payouts', row.payouts_ready, n => n + ' ready to pay', 'None ready');
-  setRow('reports', row.reports_open, n => n + ' open', 'None open');
+  paintCounts(row);
   if (SECTIONS[deep]) { await openSection(deep); return; }
   show('home');
 }
@@ -346,6 +347,46 @@ function setRow(key, n, some, none) {
   const count = Number(n ?? 0);
   $('s-' + key).textContent = count > 0 ? some(count) : none;
   document.querySelector('.row[data-section="' + key + '"]').classList.toggle('has', count > 0);
+}
+
+/**
+ * Every count on the home screen, in one place.
+ *
+ * It was two places -- once on the way in and once after any action -- and
+ * that is how Refunds came to have a section nobody could reach: the row was
+ * missing and so was its count, and there was no single list of what the home
+ * screen shows to be missing from. Adding a number now means adding it here,
+ * once.
+ */
+function paintCounts(row) {
+  if (!row) return;
+  // "1 waiting" rather than a bare 1 beside a word: the row already says
+  // which section it is, so the number should say what the number means.
+  setRow('churches', row.churches_pending, n => n + ' waiting', 'None waiting');
+  setRow('payouts',  row.payouts_ready,    n => n + ' ready to pay', 'None ready');
+  // Two numbers, because they mean different things. The first is what the
+  // section lists; the second is the part that is actually hers to answer,
+  // the organiser's window having run out. A single number would either
+  // overstate the work or hide the urgent part of it.
+  setRow('refunds',  row.refunds_waiting,
+    n => Number(row.refunds_escalated) > 0
+      ? n + ' waiting, ' + row.refunds_escalated + ' escalated'
+      : n + ' waiting',
+    'None waiting');
+  setRow('reports',  row.reports_open,     n => n + ' open', 'None open');
+
+  // The waitlist is a figure, not a queue. Older copies of admin_counts do
+  // not return it, so an unmigrated database gets no line rather than
+  // "undefined people waiting".
+  // Blank and zero are different answers. Blank means the database has not
+  // had 58_admin_counts_v2.sql run on it and the figure is unknown; zero
+  // means nobody has signed up. Saying "0 people" for the first would be a
+  // lie, and saying nothing for the second would look like a failure to load.
+  const w = row.waitlist_total;
+  $('waitlist-line').textContent = w === undefined || w === null ? ''
+    : Number(w) === 0 ? 'Nobody on the waitlist yet.'
+    : Number(w) === 1 ? '1 person on the waitlist.'
+    : Number(w) + ' people on the waitlist.';
 }
 
 async function beginEnroll() {
@@ -469,12 +510,7 @@ async function refresh() {
   const key = location.hash.replace('#', '');
   if (SECTIONS[key]) await SECTIONS[key].load();
   const { data } = await sb.rpc('admin_counts');
-  const row = Array.isArray(data) ? data[0] : data;
-  if (row) {
-    setRow('churches', row.churches_pending, n => n + ' waiting', 'None waiting');
-    setRow('payouts', row.payouts_ready, n => n + ' ready to pay', 'None ready');
-    setRow('reports', row.reports_open, n => n + ' open', 'None open');
-  }
+  paintCounts(Array.isArray(data) ? data[0] : data);
 }
 
 // ── Churches ──────────────────────────────────────────────────────────
