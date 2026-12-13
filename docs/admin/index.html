@@ -69,6 +69,37 @@
   .row.has .state { color: var(--gold); font-weight: 700; }
   .row .chev { color: var(--line); font-size: 18px; line-height: 1; }
 
+  /* A section: a back link, a title, a search box, then the list. */
+  .bar { display: flex; align-items: center; gap: 12px; margin: 16px 0 14px; }
+  .bar h2 { margin: 0; flex: 1; }
+  .back { border: 0; background: none; padding: 0; color: var(--muted); font-weight: 600; }
+  .back:hover { color: var(--ink); }
+  .tools { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tools input { flex: 1; }
+  .tools select { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+
+  .item { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 10px; }
+  .item h3 { margin: 0 0 2px; font-size: 16px; }
+  .item .sub { font-size: 13px; color: var(--muted); }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 12px 0 0; font-size: 14px; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; }
+  .quote {
+    margin: 12px 0 0; padding: 10px 12px; background: var(--soft);
+    border-radius: 8px; font-size: 14px; white-space: pre-wrap;
+  }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .acts button { padding: 8px 14px; font-size: 14px; }
+  .danger { color: var(--red); border-color: #e8c9c4; }
+  .tag {
+    display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.3px;
+    padding: 3px 8px; border-radius: 100px; background: var(--soft); color: var(--muted);
+  }
+  .tag.warn { background: #fdf3e0; color: #8a5a00; }
+  .tag.bad  { background: #fbeae8; color: var(--red); }
+  .tag.good { background: #e9f3ea; color: var(--green); }
+  .empty { padding: 36px 0; text-align: center; color: var(--muted); }
+
   .err { color: var(--red); font-size: 13px; margin: 8px 0 0; }
   .ok  { color: var(--green); font-size: 13px; margin: 8px 0 0; }
   .hide { display: none !important; }
@@ -178,6 +209,16 @@
     <p class="muted small" id="section-note" style="margin-top:14px"></p>
   </section>
 
+  <!-- ── Any one section ───────────────────────────────────────────── -->
+  <section id="view-section" class="hide">
+    <div class="bar">
+      <button class="back" id="go-home">‹ Back</button>
+      <h2 id="sec-title"></h2>
+    </div>
+    <div class="tools" id="sec-tools"></div>
+    <div id="sec-body"></div>
+  </section>
+
 </div>
 
 <script src="config.js"></script>
@@ -193,11 +234,50 @@ const cfg = window.FOURCIRCLE || {};
 const $ = id => document.getElementById(id);
 
 const show = name => {
-  for (const v of ['signin', 'code', 'enroll', 'denied', 'home']) {
+  for (const v of ['signin', 'code', 'enroll', 'denied', 'home', 'section']) {
     $('view-' + v).classList.toggle('hide', v !== name);
   }
-  $('signout').classList.toggle('hide', name !== 'home');
+  $('signout').classList.toggle('hide', name === 'signin' || name === 'code' || name === 'enroll');
 };
+
+// ── Small helpers every section leans on ───────────────────────────────
+const esc = v => String(v ?? '').replace(/[&<>"']/g,
+  ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
+const money = n => '$' + Number(n ?? 0).toFixed(2);
+const day = v => v ? new Date(v).toLocaleDateString(undefined,
+  { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+const dayTime = v => v ? new Date(v).toLocaleString(undefined,
+  { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+
+/** Write to the audit log. Never silently: a failure here is worth seeing. */
+async function record(action, targetType, targetId, detail) {
+  const { error } = await sb.rpc('log_admin_action', {
+    p_action: action, p_target_type: targetType || null,
+    p_target_id: targetId ? String(targetId) : null, p_detail: detail || {},
+  });
+  if (error) console.error('audit log refused', action, error.message);
+}
+
+/** Call one of the Supabase functions with the signed-in admin's token. */
+async function callFn(name, body) {
+  const { data: { session } } = await sb.auth.getSession();
+  const res = await fetch(cfg.url + '/functions/v1/' + name, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: cfg.anonKey,
+      Authorization: 'Bearer ' + (session?.access_token || ''),
+    },
+    body: JSON.stringify(body),
+  });
+  let out = {};
+  try { out = await res.json(); } catch { /* a non-JSON body is an error either way */ }
+  if (!res.ok) throw new Error(out.error || ('That did not go through (' + res.status + ').'));
+  return out;
+}
+
+/** The one place a destructive action pauses. */
+const sure = msg => window.confirm(msg);
 const fail = (id, msg) => { const e = $(id); e.textContent = msg; e.classList.remove('hide'); };
 const clearFail = id => $(id).classList.add('hide');
 
@@ -244,11 +324,14 @@ async function route() {
   if (error || !row) { show('denied'); return; }
 
   $('who').textContent = session.user.email || '';
+  // A reload on #payouts should land on Payouts, not bounce to the list.
+  const deep = location.hash.replace('#', '');
   // "1 waiting" rather than a bare 1 beside a word: the row already says
   // which section it is, so the number should say what the number means.
   setRow('churches', row.churches_pending, n => n + ' waiting', 'None waiting');
   setRow('payouts', row.payouts_ready, n => n + ' ready to pay', 'None ready');
   setRow('reports', row.reports_open, n => n + ' open', 'None open');
+  if (SECTIONS[deep]) { await openSection(deep); return; }
   show('home');
 }
 
@@ -316,12 +399,387 @@ const signOut = async () => { await sb.auth.signOut(); await route(); };
 $('signout').onclick = signOut;
 $('denied-out').onclick = signOut;
 
+// ══ Sections ══════════════════════════════════════════════════════════
+//
+// Each one is a title, an optional search box, a query and a row
+// renderer. They share openSection below rather than each owning a page,
+// because five near-identical pages drift and one does not.
+
+let searchText = '';
+let filterValue = '';
+
+const SECTIONS = {
+  churches: { title: 'Churches', search: 'Search by church name or email', load: loadChurches },
+  payouts:  { title: 'Payouts',  search: 'Search by event or organiser',
+              filter: [['', 'All'], ['ready', 'Ready to pay'], ['held', 'Held'], ['blocked', 'Cannot pay']],
+              load: loadPayouts },
+  refunds:  { title: 'Refunds',  search: 'Search by event',
+              filter: [['escalated', 'Escalated to you'], ['', 'All open']], load: loadRefunds },
+  reports:  { title: 'Reports',  search: 'Search by reason or who was reported',
+              filter: [['open', 'Open'], ['', 'All']], load: loadReports },
+  accounts: { title: 'Accounts', search: 'Search by name or email', load: loadAccounts },
+};
+
+async function openSection(key) {
+  const sec = SECTIONS[key];
+  if (!sec) { location.hash = ''; return; }
+  $('sec-title').textContent = sec.title;
+
+  const tools = $('sec-tools');
+  tools.innerHTML = '';
+  if (sec.search) {
+    const box = document.createElement('input');
+    box.placeholder = sec.search;
+    box.value = searchText;
+    let t;
+    box.oninput = () => { searchText = box.value; clearTimeout(t); t = setTimeout(() => sec.load(), 250); };
+    tools.appendChild(box);
+  }
+  if (sec.filter) {
+    const sel = document.createElement('select');
+    for (const [v, label] of sec.filter) {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = label; sel.appendChild(o);
+    }
+    filterValue = sec.filter[0][0];
+    sel.value = filterValue;
+    sel.onchange = () => { filterValue = sel.value; sec.load(); };
+    tools.appendChild(sel);
+  }
+
+  show('section');
+  $('sec-body').innerHTML = '<p class="empty">Loading…</p>';
+  await sec.load();
+}
+
+const paint = html => { $('sec-body').innerHTML = html; };
+const nothing = msg => paint('<p class="empty">' + esc(msg) + '</p>');
+const oops = e => paint('<p class="empty" style="color:var(--red)">' + esc(e.message || e) + '</p>');
+const hit = (hay, needle) => !needle || String(hay || '').toLowerCase().includes(needle.toLowerCase());
+
+/** Re-run the current section, then refresh the home counts behind it. */
+async function refresh() {
+  const key = location.hash.replace('#', '');
+  if (SECTIONS[key]) await SECTIONS[key].load();
+  const { data } = await sb.rpc('admin_counts');
+  const row = Array.isArray(data) ? data[0] : data;
+  if (row) {
+    setRow('churches', row.churches_pending, n => n + ' waiting', 'None waiting');
+    setRow('payouts', row.payouts_ready, n => n + ' ready to pay', 'None ready');
+    setRow('reports', row.reports_open, n => n + ' open', 'None open');
+  }
+}
+
+// ── Churches ──────────────────────────────────────────────────────────
+async function loadChurches() {
+  try {
+    const { data, error } = await sb.from('pending_claims').select('*');
+    if (error) throw error;
+    const rows = (data || []).filter(r =>
+      hit(r.claimed_name_typed, searchText) || hit(r.claimant_email, searchText)
+      || hit(r.claimant_name, searchText));
+    if (!rows.length) return nothing('No church is waiting for an answer.');
+
+    paint(rows.map(r => {
+      // A claim names a row in the directory; a registration names none.
+      // Approving them does different things, so the card says which.
+      const kind = r.unmatched
+        ? '<span class="tag warn">New church — not in the directory</span>'
+        : '<span class="tag">Claiming an existing listing</span>';
+      const taken = r.already_claimed_by_other
+        ? '<span class="tag bad">Already claimed by someone else</span>' : '';
+      return '<div class="item" data-id="' + esc(r.profile_id) + '">'
+        + '<h3>' + esc(r.claimed_name_typed || '(no name given)') + '</h3>'
+        + '<div class="sub">' + kind + ' ' + taken + '</div>'
+        + '<dl class="facts">'
+        + fact('Contact', r.claimant_name || '—')
+        + fact('Email', r.claimant_email)
+        + fact('Phone', r.phone || '—')
+        + fact('Website', r.website || '—')
+        + fact('Denomination', r.denomination || '—')
+        + (r.directory_name ? fact('Directory match', r.directory_name + ' — ' + (r.directory_address || '')) : '')
+        + fact('Submitted', day(r.submitted_at))
+        + fact('Answer due', day(r.answer_due_at))
+        + '</dl>'
+        + '<div class="acts">'
+        + '<button class="primary" data-act="approve">Approve</button>'
+        + '<button class="danger" data-act="reject">Reject</button>'
+        + '</div></div>';
+    }).join(''));
+
+    wire('[data-act]', async (btn, item) => {
+      const id = item.dataset.id;
+      const name = item.querySelector('h3').textContent;
+      if (btn.dataset.act === 'approve') {
+        if (!sure('Approve ' + name + '?')) return;
+        const { error } = await sb.from('profiles')
+          .update({ verification_status: 'approved' }).eq('id', id);
+        if (error) throw error;
+        await record('church.approve', 'profile', id, { name });
+      } else {
+        const why = window.prompt('Why is this being rejected? (optional)') ?? null;
+        if (why === null) return;
+        const { error } = await sb.from('profiles')
+          .update({ verification_status: 'rejected' }).eq('id', id);
+        if (error) throw error;
+        await record('church.reject', 'profile', id, { name, reason: why });
+      }
+      await refresh();
+    });
+  } catch (e) { oops(e); }
+}
+
+// ── Payouts ───────────────────────────────────────────────────────────
+async function loadPayouts() {
+  try {
+    const { data, error } = await sb.from('payouts_due').select('*');
+    if (error) throw error;
+    let rows = (data || []).filter(r =>
+      hit(r.title, searchText) || hit(r.organizer_name, searchText));
+    if (filterValue === 'ready')   rows = rows.filter(r => r.is_due && r.stripe_account_id && !r.open_disputes);
+    if (filterValue === 'held')    rows = rows.filter(r => !r.is_due);
+    if (filterValue === 'blocked') rows = rows.filter(r => r.is_due && (!r.stripe_account_id || r.open_disputes));
+    if (!rows.length) return nothing('Nothing here.');
+
+    paint(rows.map(r => {
+      let state, why = '';
+      if (r.status === 'paid')          state = '<span class="tag good">Paid</span>';
+      else if (r.status === 'failed')   state = '<span class="tag bad">Failed</span>';
+      else if (!r.is_due)               state = '<span class="tag">Held until ' + esc(day(r.payout_due_at)) + '</span>';
+      else if (r.open_disputes) {
+        state = '<span class="tag bad">Cannot pay — dispute open</span>';
+        why = '<div class="quote">A buyer has disputed a charge on this event. '
+            + 'Stripe may claw the money back, so it is not paid out until the '
+            + 'dispute is resolved.</div>';
+      } else if (!r.stripe_account_id) {
+        state = '<span class="tag bad">No payout account connected</span>';
+        why = '<div class="quote">This organiser has not connected a payout account, '
+            + 'so there is nowhere to send the money.</div>';
+      } else state = '<span class="tag warn">Ready to pay</span>';
+
+      const payable = Number(r.payable ?? 0);
+      return '<div class="item" data-id="' + esc(r.event_id) + '">'
+        + '<h3>' + esc(r.title) + '</h3>'
+        + '<div class="sub">' + esc(r.organizer_name || 'Unknown organiser') + ' · ' + state + '</div>'
+        + '<dl class="facts">'
+        + fact('Event ended', dayTime(r.ends_at))
+        + fact('Tickets sold', r.tickets_paid ?? 0)
+        + fact('Paid by buyers', money(r.gross))
+        + fact('Refunded', money(r.refunded))
+        + fact('Owed back to us', money(r.owed))
+        + fact('To the organiser', '<strong>' + money(payable) + '</strong>')
+        + '</dl>' + why
+        + '<div class="acts">'
+        + (r.is_due && r.stripe_account_id && !r.open_disputes && r.status !== 'paid' && payable > 0
+            ? '<button class="primary" data-act="pay">Send ' + money(payable) + '</button>' : '')
+        + (!r.stripe_account_id
+            ? '<button data-act="remind">Email a reminder to connect</button>' : '')
+        + '</div></div>';
+    }).join(''));
+
+    wire('[data-act]', async (btn, item) => {
+      const id = item.dataset.id;
+      const title = item.querySelector('h3').textContent;
+      if (btn.dataset.act === 'pay') {
+        if (!sure('Send this payout to the organiser? This moves real money.')) return;
+        btn.disabled = true;
+        const out = await callFn('connect', { action: 'payout_release', eventId: id });
+        await record('payout.send', 'event', id, { title, amount: out.amount ?? null });
+        if (out.warning) window.alert(out.warning);
+      } else {
+        window.alert('The reminder email is not wired up yet.');
+        return;
+      }
+      await refresh();
+    });
+  } catch (e) { oops(e); }
+}
+
+// ── Refunds ───────────────────────────────────────────────────────────
+async function loadRefunds() {
+  try {
+    let q = sb.from('refund_requests')
+      .select('id, ticket_id, event_id, reason, status, decline_reason, respond_by, escalated_at, policy_required, created_at')
+      .order('created_at', { ascending: true });
+    if (filterValue === 'escalated') q = q.not('escalated_at', 'is', null);
+    else q = q.in('status', ['requested', 'declined']);
+    const { data, error } = await q;
+    if (error) throw error;
+    const rows = (data || []).filter(r => hit(r.event_id, searchText) || hit(r.reason, searchText));
+    if (!rows.length) return nothing('No refund is waiting on you.');
+
+    paint(rows.map(r => {
+      // The one fact the decision turns on, recorded when they asked --
+      // it cannot be worked out now, because the event has usually passed.
+      const verdict = r.policy_required === true
+        ? '<span class="tag warn">The policy required a refund</span>'
+        : r.policy_required === false
+        ? '<span class="tag">The policy did not require one</span>'
+        : '<span class="tag">Policy verdict not recorded</span>';
+      return '<div class="item" data-id="' + esc(r.id) + '">'
+        + '<h3>Refund request</h3>'
+        + '<div class="sub">' + verdict
+        + (r.escalated_at ? ' <span class="tag bad">Escalated to you</span>' : '') + '</div>'
+        + '<dl class="facts">'
+        + fact('Event', r.event_id)
+        + fact('Asked', dayTime(r.created_at))
+        + fact('Organiser had until', day(r.respond_by))
+        + fact('Status', r.status)
+        + '</dl>'
+        + (r.reason ? '<div class="quote"><strong>Buyer:</strong> ' + esc(r.reason) + '</div>' : '')
+        + (r.decline_reason ? '<div class="quote"><strong>Organiser refused:</strong> ' + esc(r.decline_reason) + '</div>' : '')
+        + '<div class="acts">'
+        + '<button class="primary" data-act="approve">Refund the buyer</button>'
+        + '<button class="danger" data-act="decline">Uphold the refusal</button>'
+        + '</div></div>';
+    }).join(''));
+
+    wire('[data-act]', async (btn, item) => {
+      const id = item.dataset.id;
+      if (btn.dataset.act === 'approve') {
+        if (!sure('Refund this buyer? This moves real money.')) return;
+        btn.disabled = true;
+        await callFn('payments', { action: 'refund_decide', requestId: id, approve: true });
+        await record('refund.approve', 'refund_request', id, {});
+      } else {
+        const why = window.prompt('Why is the refusal being upheld? The buyer is told.');
+        if (!why) return;
+        await callFn('payments', { action: 'refund_decide', requestId: id, approve: false, declineReason: why });
+        await record('refund.decline', 'refund_request', id, { reason: why });
+      }
+      await refresh();
+    });
+  } catch (e) { oops(e); }
+}
+
+// ── Reports ───────────────────────────────────────────────────────────
+async function loadReports() {
+  try {
+    let q = sb.from('reports').select('*').order('created_at', { ascending: false });
+    if (filterValue === 'open') q = q.eq('status', 'open');
+    const { data, error } = await q;
+    if (error) throw error;
+    const rows = (data || []).filter(r =>
+      hit(r.reason, searchText) || hit(r.target_author, searchText) || hit(r.details, searchText));
+    if (!rows.length) return nothing('Nothing reported.');
+
+    // How many times each account has been reported, across everything
+    // loaded -- the number beside a name is the reason to look at them.
+    const tally = {};
+    for (const r of data || []) {
+      const k = r.target_author_id || r.target_author;
+      if (k) tally[k] = (tally[k] || 0) + 1;
+    }
+
+    paint(rows.map(r => {
+      const k = r.target_author_id || r.target_author;
+      const times = tally[k] || 1;
+      return '<div class="item" data-id="' + esc(r.id) + '" data-type="' + esc(r.target_type) + '" data-target="' + esc(r.target_id) + '">'
+        + '<h3>' + esc(r.target_type) + ' · ' + esc(r.reason) + '</h3>'
+        + '<div class="sub">' + esc(r.target_author || 'Unknown') + ' · '
+        + (times > 1 ? '<span class="tag bad">reported ' + times + ' times</span>'
+                     : '<span class="tag">reported once</span>')
+        + ' <span class="tag">' + esc(r.status) + '</span></div>'
+        + '<dl class="facts">' + fact('Reported', dayTime(r.created_at)) + '</dl>'
+        + (r.details  ? '<div class="quote"><strong>Reporter:</strong> ' + esc(r.details) + '</div>' : '')
+        + (r.snapshot ? '<div class="quote"><strong>What was reported:</strong> ' + esc(r.snapshot) + '</div>' : '')
+        + '<div class="acts">'
+        + '<button data-act="dismiss">Dismiss</button>'
+        + (r.target_type !== 'user'
+            ? '<button class="danger" data-act="remove">Remove this ' + esc(r.target_type) + '</button>' : '')
+        + '</div></div>';
+    }).join(''));
+
+    wire('[data-act]', async (btn, item) => {
+      const id = item.dataset.id;
+      if (btn.dataset.act === 'dismiss') {
+        const { error } = await sb.from('reports').update({ status: 'dismissed' }).eq('id', id);
+        if (error) throw error;
+        await record('report.dismiss', 'report', id, {});
+      } else {
+        const type = item.dataset.type, target = item.dataset.target;
+        if (!sure('Remove this ' + type + '? It disappears from the app for everyone.')) return;
+        const table = { post: 'posts', comment: 'comments', event: 'events' }[type];
+        if (!table) throw new Error('Nothing here knows how to remove a ' + type + '.');
+        const { error } = await sb.from(table).delete().eq('id', target);
+        if (error) throw error;
+        await sb.from('reports').update({ status: 'actioned' }).eq('id', id);
+        await record('content.remove', type, target, { reportId: id });
+      }
+      await refresh();
+    });
+  } catch (e) { oops(e); }
+}
+
+// ── Accounts ──────────────────────────────────────────────────────────
+async function loadAccounts() {
+  if (!searchText || searchText.trim().length < 2) {
+    return nothing('Type a name or an email to find an account.');
+  }
+  try {
+    const like = '%' + searchText.trim() + '%';
+    const { data, error } = await sb.from('profiles')
+      .select('id, account_type, first_name, last_name, church_name, bio, location, verification_status, claimed_church_id')
+      .or('first_name.ilike.' + like + ',last_name.ilike.' + like + ',church_name.ilike.' + like)
+      .limit(25);
+    if (error) throw error;
+    if (!data?.length) return nothing('No account matches that.');
+
+    // Their report history, in one query rather than one per account.
+    const ids = data.map(r => r.id);
+    const { data: reps } = await sb.from('reports')
+      .select('target_author_id, reason, created_at').in('target_author_id', ids);
+    const byUser = {};
+    for (const r of reps || []) (byUser[r.target_author_id] ||= []).push(r);
+
+    paint(data.map(r => {
+      const name = r.church_name
+        || [r.first_name, r.last_name].filter(Boolean).join(' ') || '(no name)';
+      const mine = byUser[r.id] || [];
+      return '<div class="item" data-id="' + esc(r.id) + '">'
+        + '<h3>' + esc(name) + '</h3>'
+        + '<div class="sub"><span class="tag">' + esc(r.account_type || 'personal') + '</span> '
+        + (mine.length ? '<span class="tag bad">reported ' + mine.length + ' time'
+            + (mine.length > 1 ? 's' : '') + '</span>' : '<span class="tag good">never reported</span>')
+        + '</div>'
+        + '<dl class="facts">'
+        + fact('Location', r.location || '—')
+        + fact('Verification', r.verification_status || 'none')
+        + fact('Church listing', r.claimed_church_id ? 'linked' : 'none')
+        + '</dl>'
+        + (r.bio ? '<div class="quote">' + esc(r.bio) + '</div>' : '')
+        + (mine.length ? '<div class="quote"><strong>Reports:</strong> '
+            + esc(mine.map(x => x.reason).join(', ')) + '</div>' : '')
+        + '<div class="acts"><span class="sub">Suspend and ban are not built yet '
+        + '— they change what the whole app shows, so they are waiting on a decision.</span></div>'
+        + '</div>';
+    }).join(''));
+  } catch (e) { oops(e); }
+}
+
+const fact = (k, v) => '<dt>' + esc(k) + '</dt><dd>' + v + '</dd>';
+
+/** Attach one handler per action button, with errors surfaced not swallowed. */
+function wire(sel, fn) {
+  for (const btn of $('sec-body').querySelectorAll(sel)) {
+    btn.onclick = async () => {
+      try { await fn(btn, btn.closest('.item')); }
+      catch (e) { btn.disabled = false; window.alert(e.message || String(e)); }
+    };
+  }
+}
+
+// ── Getting around ────────────────────────────────────────────────────
+function go() {
+  const key = location.hash.replace('#', '');
+  if (!key) { searchText = ''; void route(); return; }
+  void openSection(key);
+}
+window.addEventListener('hashchange', go);
+$('go-home').onclick = () => { location.hash = ''; };
+
 for (const b of document.querySelectorAll('.row[data-section]')) {
-  b.onclick = () => {
-    $('section-note').textContent =
-      b.dataset.section[0].toUpperCase() + b.dataset.section.slice(1)
-      + ' is not built yet. The home counts above are live.';
-  };
+  b.onclick = () => { searchText = ''; location.hash = b.dataset.section; };
 }
 
 // Enter submits whichever form is on screen.
