@@ -30,17 +30,19 @@ export const SUPPORT = 'support@fourcircle.app';
 export const EVENT_URL = (id: string) =>
   `https://fourcircle.app/e/${encodeURIComponent(id)}`;
 
-// The app's own three colours, and nothing else.
-const NAVY = '#1a1a2e';
-const GOLD = '#c9a96e';
-const INK = '#3a3a46';
-const MUTED = '#6b6b76';
-const RULE = '#ece8e0';
-const WHITE = '#ffffff';
+// The app's own three colours, and nothing else. Exported because
+// accountEmail.ts builds the emails that are not about an event, and two
+// palettes drifting apart would be two different-looking FourCircles.
+export const NAVY = '#1a1a2e';
+export const GOLD = '#c9a96e';
+export const INK = '#3a3a46';
+export const MUTED = '#6b6b76';
+export const RULE = '#ece8e0';
+export const WHITE = '#ffffff';
 
 /** Already on every Mac, iPhone, Windows machine and Android handset. */
-const SERIF = `Georgia,'Times New Roman',Times,serif`;
-const SANS = `-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`;
+export const SERIF = `Georgia,'Times New Roman',Times,serif`;
+export const SANS = `-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`;
 
 export function esc(s: unknown): string {
   return String(s ?? '')

@@ -1,0 +1,1019 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>FourCircle Admin</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --ink: #1a1a2e;
+    --muted: #6b6b76;
+    --line: #e6e3dd;
+    --gold: #957020;
+    --bg: #ffffff;
+    --soft: #faf9f7;
+    --red: #c0392b;
+    --green: #2e7d32;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 24px 20px 80px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -0.2px; }
+  h2 { font-size: 16px; margin: 32px 0 12px; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line);
+  }
+  header .who { font-size: 13px; color: var(--muted); }
+
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    padding: 10px 16px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.link { border: 0; background: none; padding: 0; color: var(--gold); text-decoration: underline; }
+
+  input {
+    font: inherit; width: 100%; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink);
+  }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+  .field { margin-bottom: 14px; }
+
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--bg); }
+  .signin { max-width: 380px; margin: 48px auto; }
+
+  /* One list, not a row of counts and then a row of buttons saying the
+     same four words again. The number IS the way in. */
+  .rows { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .row {
+    display: flex; align-items: center; gap: 14px; width: 100%;
+    padding: 18px 18px; border: 0; border-radius: 0; background: var(--bg);
+    border-bottom: 1px solid var(--line); text-align: left;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: var(--soft); }
+  .row .name { font-size: 16px; font-weight: 700; flex: 1; }
+  .row .state { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .row.has .state { color: var(--gold); font-weight: 700; }
+  .row .chev { color: var(--line); font-size: 18px; line-height: 1; }
+
+  /* A section: a back link, a title, a search box, then the list. */
+  .bar { display: flex; align-items: center; gap: 12px; margin: 16px 0 14px; }
+  .bar h2 { margin: 0; flex: 1; }
+  .back { border: 0; background: none; padding: 0; color: var(--muted); font-weight: 600; }
+  .back:hover { color: var(--ink); }
+  .tools { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tools input { flex: 1; }
+  .tools select { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+
+  .item { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 10px; }
+  .item h3 { margin: 0 0 2px; font-size: 16px; }
+  .item .sub { font-size: 13px; color: var(--muted); }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 12px 0 0; font-size: 14px; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; }
+  .quote {
+    margin: 12px 0 0; padding: 10px 12px; background: var(--soft);
+    border-radius: 8px; font-size: 14px; white-space: pre-wrap;
+  }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .acts button { padding: 8px 14px; font-size: 14px; }
+  .danger { color: var(--red); border-color: #e8c9c4; }
+  .tag {
+    display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.3px;
+    padding: 3px 8px; border-radius: 100px; background: var(--soft); color: var(--muted);
+  }
+  .tag.warn { background: #fdf3e0; color: #8a5a00; }
+  .tag.bad  { background: #fbeae8; color: var(--red); }
+  .tag.good { background: #e9f3ea; color: var(--green); }
+  .empty { padding: 36px 0; text-align: center; color: var(--muted); }
+
+  .err { color: var(--red); font-size: 13px; margin: 8px 0 0; }
+  .ok  { color: var(--green); font-size: 13px; margin: 8px 0 0; }
+  .finder { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
+  .finder label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .finder input { margin-top: 4px; }
+  .finder .acts { margin-top: 8px; }
+  .match { font-size: 13px; margin: 8px 0 0; color: var(--muted); }
+  .match.okline { color: var(--green); }
+  .match.warnline { color: #8a5a00; }
+  .hide { display: none !important; }
+
+  .qrbox { text-align: center; padding: 12px; background: var(--soft); border-radius: 10px; }
+  .qrbox img { width: 190px; height: 190px; }
+  code.secret { display: block; margin-top: 8px; font-size: 12px; word-break: break-all; color: var(--muted); }
+
+  @media (max-width: 640px) {
+    .counts, nav.sections { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>FourCircle Admin</h1>
+  <div style="display:flex;align-items:center;gap:12px">
+    <span class="who" id="who"></span>
+    <button id="signout" class="hide">Sign out</button>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- ── Not signed in ─────────────────────────────────────────────── -->
+  <section id="view-signin" class="signin hide">
+    <div class="card">
+      <h2 style="margin-top:0">Sign in</h2>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password">
+      </div>
+      <button class="primary" id="do-signin" style="width:100%">Continue</button>
+      <p class="err hide" id="signin-err"></p>
+    </div>
+  </section>
+
+  <!-- ── Second factor ─────────────────────────────────────────────── -->
+  <section id="view-code" class="signin hide">
+    <div class="card">
+      <h2 style="margin-top:0">Authentication code</h2>
+      <p class="muted small">Open your authenticator app and enter the 6-digit code for FourCircle Admin.</p>
+      <div class="field">
+        <label for="code">Code</label>
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      </div>
+      <button class="primary" id="do-code" style="width:100%">Verify</button>
+      <p class="err hide" id="code-err"></p>
+    </div>
+  </section>
+
+  <!-- ── First-time 2FA setup ──────────────────────────────────────── -->
+  <section id="view-enroll" class="signin hide">
+    <div class="card">
+      <h2 style="margin-top:0">Set up two-factor</h2>
+      <p class="muted small">
+        Scan this with Google Authenticator, 1Password or any authenticator app.
+        From then on, signing in here needs a code from that app as well as your
+        password.
+      </p>
+      <div class="qrbox">
+        <img id="qr" alt="Two-factor setup QR code">
+        <code class="secret" id="secret"></code>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label for="enroll-code">Enter the code it shows</label>
+        <input id="enroll-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      </div>
+      <button class="primary" id="do-enroll" style="width:100%">Turn on two-factor</button>
+      <p class="err hide" id="enroll-err"></p>
+    </div>
+  </section>
+
+  <!-- ── Signed in, but not an admin ───────────────────────────────── -->
+  <section id="view-denied" class="signin hide">
+    <div class="card">
+      <h2 style="margin-top:0">Nothing here</h2>
+      <p class="muted small">
+        This account is not an administrator. If that is wrong, the fix is a
+        row in the <code>admins</code> table.
+      </p>
+      <button id="denied-out" style="width:100%">Sign out</button>
+    </div>
+  </section>
+
+  <!-- ── Home ──────────────────────────────────────────────────────── -->
+  <section id="view-home" class="hide">
+    <div class="rows" style="margin-top:20px">
+      <button class="row" data-section="churches">
+        <span class="name">Churches</span><span class="state" id="s-churches">–</span><span class="chev">›</span>
+      </button>
+      <button class="row" data-section="payouts">
+        <span class="name">Payouts</span><span class="state" id="s-payouts">–</span><span class="chev">›</span>
+      </button>
+      <button class="row" data-section="refunds">
+        <span class="name">Refunds</span><span class="state" id="s-refunds">–</span><span class="chev">›</span>
+      </button>
+      <button class="row" data-section="reports">
+        <span class="name">Reports</span><span class="state" id="s-reports">–</span><span class="chev">›</span>
+      </button>
+      <button class="row" data-section="accounts">
+        <span class="name">Accounts</span><span class="state">Search</span><span class="chev">›</span>
+      </button>
+    </div>
+    <!-- Not a row: there is nothing to tap into and nothing to do about it. -->
+    <p class="muted small" id="waitlist-line" style="margin-top:14px"></p>
+    <p class="muted small" id="section-note" style="margin-top:14px"></p>
+  </section>
+
+  <!-- ── Any one section ───────────────────────────────────────────── -->
+  <section id="view-section" class="hide">
+    <div class="bar">
+      <button class="back" id="go-home">‹ Back</button>
+      <h2 id="sec-title"></h2>
+    </div>
+    <div class="tools" id="sec-tools"></div>
+    <div id="sec-body"></div>
+  </section>
+
+</div>
+
+<script src="config.js"></script>
+<!-- Vendored, not loaded from a CDN. One fewer thing that has to be up and
+     reachable for you to be able to answer a church or pay an organiser,
+     and nothing on the network can swap it for something else. It is the
+     same build the phone app uses, copied out of node_modules. -->
+<script src="vendor/supabase.js"></script>
+<script type="module">
+const { createClient } = window.supabase;
+
+const cfg = window.FOURCIRCLE || {};
+const $ = id => document.getElementById(id);
+
+const show = name => {
+  for (const v of ['signin', 'code', 'enroll', 'denied', 'home', 'section']) {
+    $('view-' + v).classList.toggle('hide', v !== name);
+  }
+  $('signout').classList.toggle('hide', name === 'signin' || name === 'code' || name === 'enroll');
+};
+
+// ── Small helpers every section leans on ───────────────────────────────
+const esc = v => String(v ?? '').replace(/[&<>"']/g,
+  ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
+const money = n => '$' + Number(n ?? 0).toFixed(2);
+const day = v => v ? new Date(v).toLocaleDateString(undefined,
+  { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+const dayTime = v => v ? new Date(v).toLocaleString(undefined,
+  { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+
+/** Write to the audit log. Never silently: a failure here is worth seeing. */
+async function record(action, targetType, targetId, detail) {
+  const { error } = await sb.rpc('log_admin_action', {
+    p_action: action, p_target_type: targetType || null,
+    p_target_id: targetId ? String(targetId) : null, p_detail: detail || {},
+  });
+  if (error) console.error('audit log refused', action, error.message);
+}
+
+/**
+ * Push out whatever mail the last action put in the queue.
+ *
+ * Nothing depends on this working. The trigger wrote the row inside the same
+ * transaction as the decision, so the email is owed whether or not this call
+ * lands, and the next flush by anybody sends it. That is why a failure here
+ * is logged and swallowed rather than shown: telling an admin "the approval
+ * failed" because an email was slow would be a lie, and one they would act
+ * on by approving twice.
+ */
+async function flushMail() {
+  try { await callFn('account-notify', {}); }
+  catch (e) { console.warn('mail not flushed; it stays queued', e); }
+}
+
+/** Call one of the Supabase functions with the signed-in admin's token. */
+async function callFn(name, body) {
+  const { data: { session } } = await sb.auth.getSession();
+  const res = await fetch(cfg.url + '/functions/v1/' + name, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: cfg.anonKey,
+      Authorization: 'Bearer ' + (session?.access_token || ''),
+    },
+    body: JSON.stringify(body),
+  });
+  let out = {};
+  try { out = await res.json(); } catch { /* a non-JSON body is an error either way */ }
+  if (!res.ok) throw new Error(out.error || ('That did not go through (' + res.status + ').'));
+  return out;
+}
+
+/** The one place a destructive action pauses. */
+const sure = msg => window.confirm(msg);
+const fail = (id, msg) => { const e = $(id); e.textContent = msg; e.classList.remove('hide'); };
+const clearFail = id => $(id).classList.add('hide');
+
+if (!cfg.anonKey || cfg.anonKey.startsWith('PASTE')) {
+  document.querySelector('.wrap').innerHTML =
+    '<div class="card"><h2 style="margin-top:0">One thing first</h2>' +
+    '<p class="muted small">Open <code>admin/config.js</code> and paste your Supabase ' +
+    '<strong>anon public</strong> key into it. Project Settings → API.</p></div>';
+  throw new Error('config.js not filled in');
+}
+
+const sb = createClient(cfg.url, cfg.anonKey, {
+  auth: { persistSession: true, autoRefreshToken: true },
+});
+
+/**
+ * Where to send someone, worked out from scratch rather than remembered.
+ *
+ * Supabase answers "is this session fully authenticated" with two levels:
+ * aal1 is password only, aal2 is password plus a second factor. If the
+ * account HAS a factor, next is aal2 and current is aal1 until the code is
+ * entered -- that gap is the whole point of the code screen.
+ */
+async function route() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { show('signin'); $('who').textContent = ''; return; }
+
+  const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal && aal.nextLevel === 'aal2' && aal.nextLevel !== aal.currentLevel) {
+    show('code');
+    return;
+  }
+
+  // No second factor on the account at all. Admin work bans people and
+  // moves money, so it is set up now rather than offered as an option.
+  const { data: factors } = await sb.auth.mfa.listFactors();
+  const verified = (factors?.totp || []).filter(f => f.status === 'verified');
+  if (verified.length === 0) { await beginEnroll(); return; }
+
+  // Signed in and fully authenticated. Whether there is anything to show is
+  // the database's answer, not ours.
+  const { data: counts, error } = await sb.rpc('admin_counts');
+  const row = Array.isArray(counts) ? counts[0] : counts;
+  if (error || !row) { show('denied'); return; }
+
+  $('who').textContent = session.user.email || '';
+  // A reload on #payouts should land on Payouts, not bounce to the list.
+  const deep = location.hash.replace('#', '');
+  paintCounts(row);
+  if (SECTIONS[deep]) { await openSection(deep); return; }
+  show('home');
+}
+
+function setRow(key, n, some, none) {
+  const count = Number(n ?? 0);
+  $('s-' + key).textContent = count > 0 ? some(count) : none;
+  document.querySelector('.row[data-section="' + key + '"]').classList.toggle('has', count > 0);
+}
+
+/**
+ * Every count on the home screen, in one place.
+ *
+ * It was two places -- once on the way in and once after any action -- and
+ * that is how Refunds came to have a section nobody could reach: the row was
+ * missing and so was its count, and there was no single list of what the home
+ * screen shows to be missing from. Adding a number now means adding it here,
+ * once.
+ */
+function paintCounts(row) {
+  if (!row) return;
+  // "1 waiting" rather than a bare 1 beside a word: the row already says
+  // which section it is, so the number should say what the number means.
+  setRow('churches', row.churches_pending, n => n + ' waiting', 'None waiting');
+  setRow('payouts',  row.payouts_ready,    n => n + ' ready to pay', 'None ready');
+  // Two numbers, because they mean different things. The first is what the
+  // section lists; the second is the part that is actually hers to answer,
+  // the organiser's window having run out. A single number would either
+  // overstate the work or hide the urgent part of it.
+  setRow('refunds',  row.refunds_waiting,
+    n => Number(row.refunds_escalated) > 0
+      ? n + ' waiting, ' + row.refunds_escalated + ' escalated'
+      : n + ' waiting',
+    'None waiting');
+  setRow('reports',  row.reports_open,     n => n + ' open', 'None open');
+
+  // The waitlist is a figure, not a queue. Older copies of admin_counts do
+  // not return it, so an unmigrated database gets no line rather than
+  // "undefined people waiting".
+  // Blank and zero are different answers. Blank means the database has not
+  // had 58_admin_counts_v2.sql run on it and the figure is unknown; zero
+  // means nobody has signed up. Saying "0 people" for the first would be a
+  // lie, and saying nothing for the second would look like a failure to load.
+  const w = row.waitlist_total;
+  $('waitlist-line').textContent = w === undefined || w === null ? ''
+    : Number(w) === 0 ? 'Nobody on the waitlist yet.'
+    : Number(w) === 1 ? '1 person on the waitlist.'
+    : Number(w) + ' people on the waitlist.';
+}
+
+async function beginEnroll() {
+  const { data, error } = await sb.auth.mfa.enroll({
+    factorType: 'totp',
+    friendlyName: 'FourCircle Admin ' + Date.now(),
+  });
+  if (error) { fail('signin-err', error.message); show('signin'); return; }
+  $('qr').src = data.totp.qr_code;
+  $('secret').textContent = data.totp.secret;
+  $('do-enroll').dataset.factorId = data.id;
+  show('enroll');
+}
+
+$('do-signin').onclick = async () => {
+  clearFail('signin-err');
+  const btn = $('do-signin'); btn.disabled = true;
+  const { error } = await sb.auth.signInWithPassword({
+    email: $('email').value.trim(),
+    password: $('password').value,
+  });
+  btn.disabled = false;
+  if (error) { fail('signin-err', error.message); return; }
+  $('password').value = '';
+  await route();
+};
+
+$('do-code').onclick = async () => {
+  clearFail('code-err');
+  const { data: factors } = await sb.auth.mfa.listFactors();
+  const factor = (factors?.totp || []).find(f => f.status === 'verified');
+  if (!factor) { fail('code-err', 'No authenticator is set up on this account.'); return; }
+  const btn = $('do-code'); btn.disabled = true;
+  const { error } = await sb.auth.mfa.challengeAndVerify({
+    factorId: factor.id,
+    code: $('code').value.trim(),
+  });
+  btn.disabled = false;
+  if (error) { fail('code-err', error.message); return; }
+  $('code').value = '';
+  await route();
+};
+
+$('do-enroll').onclick = async () => {
+  clearFail('enroll-err');
+  const btn = $('do-enroll'); btn.disabled = true;
+  const { error } = await sb.auth.mfa.challengeAndVerify({
+    factorId: btn.dataset.factorId,
+    code: $('enroll-code').value.trim(),
+  });
+  btn.disabled = false;
+  if (error) { fail('enroll-err', error.message); return; }
+  $('enroll-code').value = '';
+  await route();
+};
+
+const signOut = async () => { await sb.auth.signOut(); await route(); };
+$('signout').onclick = signOut;
+$('denied-out').onclick = signOut;
+
+// ══ Sections ══════════════════════════════════════════════════════════
+//
+// Each one is a title, an optional search box, a query and a row
+// renderer. They share openSection below rather than each owning a page,
+// because five near-identical pages drift and one does not.
+
+let searchText = '';
+let filterValue = '';
+
+const SECTIONS = {
+  churches: { title: 'Churches', search: 'Search by church name or email', load: loadChurches },
+  payouts:  { title: 'Payouts',  search: 'Search by event or organiser',
+              filter: [['', 'All'], ['ready', 'Ready to pay'], ['held', 'Held'], ['blocked', 'Cannot pay']],
+              load: loadPayouts },
+  refunds:  { title: 'Refunds',  search: 'Search by event',
+              filter: [['escalated', 'Escalated to you'], ['', 'All open']], load: loadRefunds },
+  reports:  { title: 'Reports',  search: 'Search by reason or who was reported',
+              filter: [['open', 'Open'], ['', 'All']], load: loadReports },
+  accounts: { title: 'Accounts', search: 'Search by name or email', load: loadAccounts },
+};
+
+async function openSection(key) {
+  const sec = SECTIONS[key];
+  if (!sec) { location.hash = ''; return; }
+  $('sec-title').textContent = sec.title;
+
+  const tools = $('sec-tools');
+  tools.innerHTML = '';
+  if (sec.search) {
+    const box = document.createElement('input');
+    box.placeholder = sec.search;
+    box.value = searchText;
+    let t;
+    box.oninput = () => { searchText = box.value; clearTimeout(t); t = setTimeout(() => sec.load(), 250); };
+    tools.appendChild(box);
+  }
+  if (sec.filter) {
+    const sel = document.createElement('select');
+    for (const [v, label] of sec.filter) {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = label; sel.appendChild(o);
+    }
+    filterValue = sec.filter[0][0];
+    sel.value = filterValue;
+    sel.onchange = () => { filterValue = sel.value; sec.load(); };
+    tools.appendChild(sel);
+  }
+
+  show('section');
+  $('sec-body').innerHTML = '<p class="empty">Loading…</p>';
+  await sec.load();
+}
+
+const paint = html => { $('sec-body').innerHTML = html; };
+const nothing = msg => paint('<p class="empty">' + esc(msg) + '</p>');
+const oops = e => paint('<p class="empty" style="color:var(--red)">' + esc(e.message || e) + '</p>');
+const hit = (hay, needle) => !needle || String(hay || '').toLowerCase().includes(needle.toLowerCase());
+
+/** Re-run the current section, then refresh the home counts behind it. */
+async function refresh() {
+  const key = location.hash.replace('#', '');
+  if (SECTIONS[key]) await SECTIONS[key].load();
+  const { data } = await sb.rpc('admin_counts');
+  paintCounts(Array.isArray(data) ? data[0] : data);
+}
+
+// ── Churches ──────────────────────────────────────────────────────────
+//
+// Two kinds of request arrive here and approving them does different things.
+//
+// A CLAIM names a row that is already in the directory, among the 235,147 the
+// OpenStreetMap import brought in. Approving it is one column: the trigger
+// grant_church_claim() hands the account ownership of that row.
+//
+// A REGISTRATION is a church the import does not have. There is nothing to
+// hand over, so approving it has to CREATE the listing -- and a listing needs
+// coordinates, because the Churches tab's default view is a distance search.
+// So a registration gets an address box: find it on the map, check the match
+// is the right place, then approve. approve_church_registration() makes the
+// row, links it to the account and grants ownership in one go.
+//
+// The box pre-fills with the address the church typed at registration, and
+// stays editable, because what a church types is not always what a geocoder
+// can find. Nothing is listed on the strength of the typed text alone: the
+// match has to come back and be looked at first.
+
+/** Look an address up. Nominatim: free, no key, and the same data behind the
+ *  directory we are adding to. One lookup per click, well inside their one-a-
+ *  second limit. The browser's own Referer identifies the site; nothing about
+ *  the admin or the church is sent beyond the address itself. */
+async function geocode(q) {
+  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1'
+    + '&countrycodes=us&addressdetails=1&q=' + encodeURIComponent(q);
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error('The map lookup did not answer (' + res.status + '). Try again in a moment.');
+  const out = await res.json();
+  // Parsed defensively on purpose: every field below is read through a guard,
+  // so a shape that is not quite what is expected gives "no match" rather than
+  // a listing at latitude null.
+  const hit = Array.isArray(out) ? out[0] : null;
+  if (!hit) return null;
+  const lat = Number(hit.lat), lng = Number(hit.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const a = hit.address || {};
+  return {
+    lat, lng,
+    label: String(hit.display_name || q),
+    line: [a.house_number, a.road].filter(Boolean).join(' ') || null,
+    city: a.city || a.town || a.village || a.hamlet || a.suburb || null,
+    state: stateCode(a, q),
+    zip: a.postcode || null,
+  };
+}
+
+// churches.state holds two-letter codes -- the OSM import's own, what
+// churches_state_idx is built on, and what the Churches tab's state filter
+// compares against. Nominatim says "New York". Storing that would put the
+// church in the directory and leave it invisible to anyone filtering by state,
+// which is a worse failure than not listing it, because it looks fine.
+//
+// The codes below are src/lib/filters.ts's list, which is the list the filter
+// actually offers.
+const STATE_CODES = {'Alabama':'AL','Alaska':'AK','Arizona':'AZ','Arkansas':'AR','California':'CA','Colorado':'CO','Connecticut':'CT','Delaware':'DE','District of Columbia':'DC','Florida':'FL','Georgia':'GA','Hawaii':'HI','Idaho':'ID','Illinois':'IL','Indiana':'IN','Iowa':'IA','Kansas':'KS','Kentucky':'KY','Louisiana':'LA','Maine':'ME','Maryland':'MD','Massachusetts':'MA','Michigan':'MI','Minnesota':'MN','Mississippi':'MS','Missouri':'MO','Montana':'MT','Nebraska':'NE','Nevada':'NV','New Hampshire':'NH','New Jersey':'NJ','New Mexico':'NM','New York':'NY','North Carolina':'NC','North Dakota':'ND','Ohio':'OH','Oklahoma':'OK','Oregon':'OR','Pennsylvania':'PA','Rhode Island':'RI','South Carolina':'SC','South Dakota':'SD','Tennessee':'TN','Texas':'TX','Utah':'UT','Vermont':'VT','Virginia':'VA','Washington':'WA','West Virginia':'WV','Wisconsin':'WI','Wyoming':'WY'};
+
+function stateCode(a, typed) {
+  // 1. The ISO code, when the response carries one: 'US-NY' -> 'NY'.
+  const iso = a['ISO3166-2-lvl4'] || a['ISO3166-2-lvl3'] || '';
+  const m = /^US-([A-Z]{2})$/.exec(String(iso));
+  if (m) return m[1];
+  // 2. Already a code.
+  const st = String(a.state || '').trim();
+  if (/^[A-Z]{2}$/.test(st)) return st;
+  // 3. The name, through the filter's own list.
+  if (STATE_CODES[st]) return STATE_CODES[st];
+  // 4. What the reviewer typed, e.g. '... Glen Cove, NY 11542'.
+  const t = /\b([A-Z]{2})\b(?:\s+\d{5})?\s*$/.exec(String(typed || '').trim());
+  if (t && Object.values(STATE_CODES).includes(t[1])) return t[1];
+  // Null, not a guess. A wrong code is worse than none: none only costs this
+  // church its place in the state filter, a wrong one files it in Ohio.
+  return null;
+}
+
+async function loadChurches() {
+  try {
+    const { data, error } = await sb.from('pending_claims').select('*');
+    if (error) throw error;
+    const rows = (data || []).filter(r =>
+      hit(r.claimed_name_typed, searchText) || hit(r.claimant_email, searchText)
+      || hit(r.claimant_name, searchText));
+    if (!rows.length) return nothing('No church is waiting for an answer.');
+
+    paint(rows.map(r => {
+      const kind = r.unmatched
+        ? '<span class="tag warn">New church — not in the directory</span>'
+        : '<span class="tag">Claiming an existing listing</span>';
+      const taken = r.already_claimed_by_other
+        ? '<span class="tag bad">Already claimed by someone else</span>' : '';
+      // The address box belongs only to a registration. A claim already has a
+      // directory row with coordinates in it; asking for an address there
+      // would invite someone to make a second listing for the same church.
+      const finder = r.unmatched ? '<div class="finder">'
+        + '<label>' + (r.claimed_address
+            ? 'Address, as the church typed it — correct it if it does not find'
+            : 'Address, to put it in the directory')
+        + '<input class="addr" value="' + esc(r.claimed_address || '') + '"'
+        + ' placeholder="123 Faith St, Glen Cove, NY 11542"></label>'
+        + '<div class="acts"><button data-act="find">Find on the map</button></div>'
+        + '<p class="match"></p></div>' : '';
+      return '<div class="item" data-id="' + esc(r.profile_id) + '"'
+        + ' data-new="' + (r.unmatched ? '1' : '') + '">'
+        + '<h3>' + esc(r.claimed_name_typed || '(no name given)') + '</h3>'
+        + '<div class="sub">' + kind + ' ' + taken + '</div>'
+        + '<dl class="facts">'
+        + fact('Contact', r.claimant_name || '—')
+        + fact('Email', r.claimant_email)
+        + fact('Phone', r.phone || '—')
+        + fact('Website', r.website || '—')
+        + fact('Denomination', r.denomination || '—')
+        + (r.unmatched ? '' : fact('Address given', r.claimed_address || '—'))
+        + (r.directory_name ? fact('Directory match', r.directory_name + ' — ' + (r.directory_address || '')) : '')
+        + fact('Submitted', day(r.submitted_at))
+        + fact('Answer due', day(r.answer_due_at))
+        + '</dl>'
+        + finder
+        + '<div class="acts">'
+        + '<button class="primary" data-act="approve">Approve</button>'
+        + (r.unmatched ? '<button data-act="approve-nolist">Approve without a listing</button>' : '')
+        + '<button class="danger" data-act="reject">Reject</button>'
+        + '</div></div>';
+    }).join(''));
+
+    wire('[data-act]', async (btn, item) => {
+      const id = item.dataset.id;
+      const isNew = !!item.dataset.new;
+      const name = item.querySelector('h3').textContent;
+      const act = btn.dataset.act;
+
+      if (act === 'find') {
+        const q = item.querySelector('.addr').value.trim();
+        const out = item.querySelector('.match');
+        if (!q) { out.textContent = 'Type the address first.'; out.className = 'match warnline'; return; }
+        btn.disabled = true;
+        out.textContent = 'Looking…'; out.className = 'match';
+        try {
+          const found = await geocode(q);
+          if (!found) {
+            out.textContent = 'No match. Try a simpler address — street, city, state.';
+            out.className = 'match warnline';
+            delete item.dataset.found;
+          } else {
+            item.dataset.found = JSON.stringify(found);
+            out.textContent = 'Found: ' + found.label;
+            out.className = 'match okline';
+          }
+        } finally { btn.disabled = false; }
+        return;
+      }
+
+      if (act === 'approve') {
+        if (isNew) {
+          // A registration cannot be approved into the directory without a
+          // place on the map. Refusing here rather than in the database keeps
+          // the reason readable.
+          const found = item.dataset.found ? JSON.parse(item.dataset.found) : null;
+          if (!found) {
+            window.alert('Find the address on the map first, and check the match is '
+              + 'the right place. If you cannot find it, use "Approve without a listing".');
+            return;
+          }
+          if (!sure('Approve ' + name + ' and list it at:\n\n' + found.label + '?')) return;
+          btn.disabled = true;
+          const typed = item.querySelector('.addr').value.trim();
+          const { data, error } = await sb.rpc('approve_church_registration', {
+            p_profile_id: id, p_lat: found.lat, p_lng: found.lng,
+            p_address: found.line || typed, p_city: found.city,
+            p_state: found.state, p_zip: found.zip,
+          });
+          if (error) throw error;
+          await record('church.approve_registration', 'profile', id,
+            { name, church_id: data, matched: found.label, typed,
+              lat: found.lat, lng: found.lng });
+        } else {
+          if (!sure('Approve ' + name + '?')) return;
+          btn.disabled = true;
+          const { error } = await sb.from('profiles')
+            .update({ verification_status: 'approved' }).eq('id', id);
+          if (error) throw error;
+          await record('church.approve', 'profile', id, { name });
+        }
+      } else if (act === 'approve-nolist') {
+        // She asked for this: a church whose address cannot be resolved should
+        // not be left waiting. It is approved -- badge, notification, account
+        // type -- and simply has no directory listing yet, which the audit log
+        // says in as many words so it can be found and finished later.
+        if (!sure('Approve ' + name + ' WITHOUT putting it in the directory?\n\n'
+          + 'The church is verified and told, but will not appear in the Churches '
+          + 'tab until a listing is added.')) return;
+        btn.disabled = true;
+        const { error } = await sb.from('profiles')
+          .update({ verification_status: 'approved', account_type: 'church' }).eq('id', id);
+        if (error) throw error;
+        await record('church.approve_without_listing', 'profile', id, { name });
+      } else {
+        // Not optional any more, and not a note to self: this sentence is
+        // emailed to the church verbatim, so it is asked for in those words.
+        const why = (window.prompt(
+          'Why is this being rejected? The church is emailed this, so write '
+          + 'it to them.') ?? '').trim();
+        if (!why) return;
+        btn.disabled = true;
+        const { error } = await sb.from('profiles')
+          .update({ verification_status: 'rejected', verification_note: why })
+          .eq('id', id);
+        if (error) throw error;
+        await record('church.reject', 'profile', id, { name, reason: why });
+      }
+      await flushMail();
+      await refresh();
+    });
+  } catch (e) { oops(e); }
+}
+
+// ── Payouts ───────────────────────────────────────────────────────────
+async function loadPayouts() {
+  try {
+    const { data, error } = await sb.from('payouts_due').select('*');
+    if (error) throw error;
+    let rows = (data || []).filter(r =>
+      hit(r.title, searchText) || hit(r.organizer_name, searchText));
+    if (filterValue === 'ready')   rows = rows.filter(r => r.is_due && r.stripe_account_id && !r.open_disputes);
+    if (filterValue === 'held')    rows = rows.filter(r => !r.is_due);
+    if (filterValue === 'blocked') rows = rows.filter(r => r.is_due && (!r.stripe_account_id || r.open_disputes));
+    if (!rows.length) return nothing('Nothing here.');
+
+    paint(rows.map(r => {
+      let state, why = '';
+      if (r.status === 'paid')          state = '<span class="tag good">Paid</span>';
+      else if (r.status === 'failed')   state = '<span class="tag bad">Failed</span>';
+      else if (!r.is_due)               state = '<span class="tag">Held until ' + esc(day(r.payout_due_at)) + '</span>';
+      else if (r.open_disputes) {
+        state = '<span class="tag bad">Cannot pay — dispute open</span>';
+        why = '<div class="quote">A buyer has disputed a charge on this event. '
+            + 'Stripe may claw the money back, so it is not paid out until the '
+            + 'dispute is resolved.</div>';
+      } else if (!r.stripe_account_id) {
+        state = '<span class="tag bad">No payout account connected</span>';
+        why = '<div class="quote">This organiser has not connected a payout account, '
+            + 'so there is nowhere to send the money.</div>';
+      } else state = '<span class="tag warn">Ready to pay</span>';
+
+      const payable = Number(r.payable ?? 0);
+      return '<div class="item" data-id="' + esc(r.event_id) + '">'
+        + '<h3>' + esc(r.title) + '</h3>'
+        + '<div class="sub">' + esc(r.organizer_name || 'Unknown organiser') + ' · ' + state + '</div>'
+        + '<dl class="facts">'
+        + fact('Event ended', dayTime(r.ends_at))
+        + fact('Tickets sold', r.tickets_paid ?? 0)
+        + fact('Paid by buyers', money(r.gross))
+        + fact('Refunded', money(r.refunded))
+        + fact('Owed back to us', money(r.owed))
+        + fact('To the organiser', '<strong>' + money(payable) + '</strong>')
+        + '</dl>' + why
+        + '<div class="acts">'
+        + (r.is_due && r.stripe_account_id && !r.open_disputes && r.status !== 'paid' && payable > 0
+            ? '<button class="primary" data-act="pay">Send ' + money(payable) + '</button>' : '')
+        + (!r.stripe_account_id
+            ? '<button data-act="remind">Email a reminder to connect</button>' : '')
+        + '</div></div>';
+    }).join(''));
+
+    wire('[data-act]', async (btn, item) => {
+      const id = item.dataset.id;
+      const title = item.querySelector('h3').textContent;
+      if (btn.dataset.act === 'pay') {
+        if (!sure('Send this payout to the organiser? This moves real money.')) return;
+        btn.disabled = true;
+        const out = await callFn('connect', { action: 'payout_release', eventId: id });
+        await record('payout.send', 'event', id, { title, amount: out.amount ?? null });
+        if (out.warning) window.alert(out.warning);
+      } else {
+        if (!sure('Email ' + title + "'s organiser to ask them to connect a "
+          + 'payout account?')) return;
+        btn.disabled = true;
+        // The database decides whether this is allowed: it refuses an
+        // organiser who already has an account connected, and refuses a
+        // second reminder about the same event inside three days. Both come
+        // back as a plain sentence, which wire() shows.
+        const { data: to, error } = await sb.rpc('queue_connect_reminder',
+          { p_event_id: id });
+        if (error) throw error;
+        await record('payout.remind', 'event', id, { title, to });
+      }
+      await flushMail();
+      await refresh();
+    });
+  } catch (e) { oops(e); }
+}
+
+// ── Refunds ───────────────────────────────────────────────────────────
+async function loadRefunds() {
+  try {
+    let q = sb.from('refund_requests')
+      .select('id, ticket_id, event_id, reason, status, decline_reason, respond_by, escalated_at, policy_required, created_at')
+      .order('created_at', { ascending: true });
+    if (filterValue === 'escalated') q = q.not('escalated_at', 'is', null);
+    else q = q.in('status', ['requested', 'declined']);
+    const { data, error } = await q;
+    if (error) throw error;
+    const rows = (data || []).filter(r => hit(r.event_id, searchText) || hit(r.reason, searchText));
+    if (!rows.length) return nothing('No refund is waiting on you.');
+
+    paint(rows.map(r => {
+      // The one fact the decision turns on, recorded when they asked --
+      // it cannot be worked out now, because the event has usually passed.
+      const verdict = r.policy_required === true
+        ? '<span class="tag warn">The policy required a refund</span>'
+        : r.policy_required === false
+        ? '<span class="tag">The policy did not require one</span>'
+        : '<span class="tag">Policy verdict not recorded</span>';
+      return '<div class="item" data-id="' + esc(r.id) + '">'
+        + '<h3>Refund request</h3>'
+        + '<div class="sub">' + verdict
+        + (r.escalated_at ? ' <span class="tag bad">Escalated to you</span>' : '') + '</div>'
+        + '<dl class="facts">'
+        + fact('Event', r.event_id)
+        + fact('Asked', dayTime(r.created_at))
+        + fact('Organiser had until', day(r.respond_by))
+        + fact('Status', r.status)
+        + '</dl>'
+        + (r.reason ? '<div class="quote"><strong>Buyer:</strong> ' + esc(r.reason) + '</div>' : '')
+        + (r.decline_reason ? '<div class="quote"><strong>Organiser refused:</strong> ' + esc(r.decline_reason) + '</div>' : '')
+        + '<div class="acts">'
+        + '<button class="primary" data-act="approve">Refund the buyer</button>'
+        + '<button class="danger" data-act="decline">Uphold the refusal</button>'
+        + '</div></div>';
+    }).join(''));
+
+    wire('[data-act]', async (btn, item) => {
+      const id = item.dataset.id;
+      if (btn.dataset.act === 'approve') {
+        if (!sure('Refund this buyer? This moves real money.')) return;
+        btn.disabled = true;
+        await callFn('payments', { action: 'refund_decide', requestId: id, approve: true });
+        await record('refund.approve', 'refund_request', id, {});
+      } else {
+        const why = window.prompt('Why is the refusal being upheld? The buyer is told.');
+        if (!why) return;
+        await callFn('payments', { action: 'refund_decide', requestId: id, approve: false, declineReason: why });
+        await record('refund.decline', 'refund_request', id, { reason: why });
+      }
+      await refresh();
+    });
+  } catch (e) { oops(e); }
+}
+
+// ── Reports ───────────────────────────────────────────────────────────
+async function loadReports() {
+  try {
+    let q = sb.from('reports').select('*').order('created_at', { ascending: false });
+    if (filterValue === 'open') q = q.eq('status', 'open');
+    const { data, error } = await q;
+    if (error) throw error;
+    const rows = (data || []).filter(r =>
+      hit(r.reason, searchText) || hit(r.target_author, searchText) || hit(r.details, searchText));
+    if (!rows.length) return nothing('Nothing reported.');
+
+    // How many times each account has been reported, across everything
+    // loaded -- the number beside a name is the reason to look at them.
+    const tally = {};
+    for (const r of data || []) {
+      const k = r.target_author_id || r.target_author;
+      if (k) tally[k] = (tally[k] || 0) + 1;
+    }
+
+    paint(rows.map(r => {
+      const k = r.target_author_id || r.target_author;
+      const times = tally[k] || 1;
+      return '<div class="item" data-id="' + esc(r.id) + '" data-type="' + esc(r.target_type) + '" data-target="' + esc(r.target_id) + '">'
+        + '<h3>' + esc(r.target_type) + ' · ' + esc(r.reason) + '</h3>'
+        + '<div class="sub">' + esc(r.target_author || 'Unknown') + ' · '
+        + (times > 1 ? '<span class="tag bad">reported ' + times + ' times</span>'
+                     : '<span class="tag">reported once</span>')
+        + ' <span class="tag">' + esc(r.status) + '</span></div>'
+        + '<dl class="facts">' + fact('Reported', dayTime(r.created_at)) + '</dl>'
+        + (r.details  ? '<div class="quote"><strong>Reporter:</strong> ' + esc(r.details) + '</div>' : '')
+        + (r.snapshot ? '<div class="quote"><strong>What was reported:</strong> ' + esc(r.snapshot) + '</div>' : '')
+        + '<div class="acts">'
+        + '<button data-act="dismiss">Dismiss</button>'
+        + (r.target_type !== 'user'
+            ? '<button class="danger" data-act="remove">Remove this ' + esc(r.target_type) + '</button>' : '')
+        + '</div></div>';
+    }).join(''));
+
+    wire('[data-act]', async (btn, item) => {
+      const id = item.dataset.id;
+      if (btn.dataset.act === 'dismiss') {
+        const { error } = await sb.from('reports').update({ status: 'dismissed' }).eq('id', id);
+        if (error) throw error;
+        await record('report.dismiss', 'report', id, {});
+      } else {
+        const type = item.dataset.type, target = item.dataset.target;
+        if (!sure('Remove this ' + type + '? It disappears from the app for everyone.')) return;
+        const table = { post: 'posts', comment: 'comments', event: 'events' }[type];
+        if (!table) throw new Error('Nothing here knows how to remove a ' + type + '.');
+        const { error } = await sb.from(table).delete().eq('id', target);
+        if (error) throw error;
+        await sb.from('reports').update({ status: 'actioned' }).eq('id', id);
+        await record('content.remove', type, target, { reportId: id });
+      }
+      await refresh();
+    });
+  } catch (e) { oops(e); }
+}
+
+// ── Accounts ──────────────────────────────────────────────────────────
+async function loadAccounts() {
+  if (!searchText || searchText.trim().length < 2) {
+    return nothing('Type a name or an email to find an account.');
+  }
+  try {
+    const like = '%' + searchText.trim() + '%';
+    const { data, error } = await sb.from('profiles')
+      .select('id, account_type, first_name, last_name, church_name, bio, location, verification_status, claimed_church_id')
+      .or('first_name.ilike.' + like + ',last_name.ilike.' + like + ',church_name.ilike.' + like)
+      .limit(25);
+    if (error) throw error;
+    if (!data?.length) return nothing('No account matches that.');
+
+    // Their report history, in one query rather than one per account.
+    const ids = data.map(r => r.id);
+    const { data: reps } = await sb.from('reports')
+      .select('target_author_id, reason, created_at').in('target_author_id', ids);
+    const byUser = {};
+    for (const r of reps || []) (byUser[r.target_author_id] ||= []).push(r);
+
+    paint(data.map(r => {
+      const name = r.church_name
+        || [r.first_name, r.last_name].filter(Boolean).join(' ') || '(no name)';
+      const mine = byUser[r.id] || [];
+      return '<div class="item" data-id="' + esc(r.id) + '">'
+        + '<h3>' + esc(name) + '</h3>'
+        + '<div class="sub"><span class="tag">' + esc(r.account_type || 'personal') + '</span> '
+        + (mine.length ? '<span class="tag bad">reported ' + mine.length + ' time'
+            + (mine.length > 1 ? 's' : '') + '</span>' : '<span class="tag good">never reported</span>')
+        + '</div>'
+        + '<dl class="facts">'
+        + fact('Location', r.location || '—')
+        + fact('Verification', r.verification_status || 'none')
+        + fact('Church listing', r.claimed_church_id ? 'linked' : 'none')
+        + '</dl>'
+        + (r.bio ? '<div class="quote">' + esc(r.bio) + '</div>' : '')
+        + (mine.length ? '<div class="quote"><strong>Reports:</strong> '
+            + esc(mine.map(x => x.reason).join(', ')) + '</div>' : '')
+        + '<div class="acts"><span class="sub">Suspend and ban are not built yet '
+        + '— they change what the whole app shows, so they are waiting on a decision.</span></div>'
+        + '</div>';
+    }).join(''));
+  } catch (e) { oops(e); }
+}
+
+const fact = (k, v) => '<dt>' + esc(k) + '</dt><dd>' + v + '</dd>';
+
+/** Attach one handler per action button, with errors surfaced not swallowed. */
+function wire(sel, fn) {
+  for (const btn of $('sec-body').querySelectorAll(sel)) {
+    btn.onclick = async () => {
+      try { await fn(btn, btn.closest('.item')); }
+      catch (e) { btn.disabled = false; window.alert(e.message || String(e)); }
+    };
+  }
+}
+
+// ── Getting around ────────────────────────────────────────────────────
+function go() {
+  const key = location.hash.replace('#', '');
+  if (!key) { searchText = ''; void route(); return; }
+  void openSection(key);
+}
+window.addEventListener('hashchange', go);
+$('go-home').onclick = () => { location.hash = ''; };
+
+for (const b of document.querySelectorAll('.row[data-section]')) {
+  b.onclick = () => { searchText = ''; location.hash = b.dataset.section; };
+}
+
+// Enter submits whichever form is on screen.
+for (const [input, button] of [['password', 'do-signin'], ['email', 'do-signin'],
+                               ['code', 'do-code'], ['enroll-code', 'do-enroll']]) {
+  $(input).addEventListener('keydown', e => { if (e.key === 'Enter') $(button).click(); });
+}
+
+await route();
+</script>
+</body>
+</html>
