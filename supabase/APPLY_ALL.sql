@@ -1217,17 +1217,18 @@ begin
 
   -- Composed into one string and raised with a single placeholder: RAISE
   -- counts its own % markers, and '%%' is a literal percent sign, not a
-  -- second slot.
+  -- second slot. The line breaks are chr(10) rather than an E'' string
+  -- holding real newlines: the Supabase SQL editor splits a script into
+  -- statements itself and does not track E'' the way it tracks '', so a
+  -- multi-line E'' string left it reading the rest of the block as loose
+  -- words and answering: relation "the" does not exist.
   raise exception '%', (
     'No FourCircle account signs in with ' || addr
     || '. Nothing has been applied.'
-    || E'
-
-These do: ' || list
+    || chr(10) || chr(10) || 'These do: ' || list
     || case when extra > 0 then ' (and ' || extra || ' more)' else '' end
-    || E'
-
-Put one of them on the CHANGE THIS line and run the whole file again.');
+    || chr(10) || chr(10)
+    || 'Put one of them on the CHANGE THIS line and run the whole file again.');
 end $$;
 
 commit;
