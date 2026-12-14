@@ -470,16 +470,30 @@ async function beginEnroll() {
     }
   } catch { /* best effort: if this fails, the enrol below still might not */ }
 
-  // A plain name. Supabase builds the QR server-side from it, and the
-  // failure mode when it does not like what it is given is a flat
-  // "Error generating QR Code" with nothing to say which part it objected to.
+  // The issuer is named, and that is the whole fix for "Error generating
+  // QR Code".
+  //
+  // Given no issuer, Supabase derives one from the project's Site URL. Ours
+  // is a mobile deep link, because that is what the app's sign-in redirects
+  // to -- and a QR code cannot be built from a custom scheme. The server
+  // then answers with a flat "Error generating QR Code" that says nothing
+  // about which part it objected to, which is how this cost an evening.
+  //
+  // The issuer is also what the authenticator app shows beside the code, so
+  // naming it deliberately is right regardless: "FourCircle", not whatever
+  // a URL happened to parse to.
   const { data, error } = await sb.auth.mfa.enroll({
     factorType: 'totp',
+    issuer: 'FourCircle',
     friendlyName: 'FourCircleAdmin' + Date.now(),
   });
   if (error) {
+    // No secret comes back on a failure, so there is nothing to type in by
+    // hand: saying otherwise sends somebody looking for a code that does not
+    // exist. What is left is to say what happened and what would help.
     fail('signin-err', error.message
-      + ' — you can still set this up by typing the code in by hand; reload and try once more.');
+      + ' — nothing was set up. Reload and try again; if it keeps saying this, '
+      + 'tell me and we will look at the project settings.');
     show('signin');
     return;
   }
