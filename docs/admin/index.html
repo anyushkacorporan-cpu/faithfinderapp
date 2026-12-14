@@ -455,13 +455,47 @@ function paintCounts(row) {
 }
 
 async function beginEnroll() {
+  // Clear out half-finished factors first.
+  //
+  // Every sign-in that reaches this screen and does not complete leaves an
+  // unverified factor behind. They accumulate, they are invisible, and they
+  // are enough to make the next enrolment fail -- which is how somebody who
+  // could not get past this screen ends up less able to get past it with
+  // every attempt. Only unverified ones go: a verified factor is the thing
+  // actually protecting the account.
+  try {
+    const { data: existing } = await sb.auth.mfa.listFactors();
+    for (const f of (existing?.all || existing?.totp || [])) {
+      if (f.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: f.id });
+    }
+  } catch { /* best effort: if this fails, the enrol below still might not */ }
+
+  // A plain name. Supabase builds the QR server-side from it, and the
+  // failure mode when it does not like what it is given is a flat
+  // "Error generating QR Code" with nothing to say which part it objected to.
   const { data, error } = await sb.auth.mfa.enroll({
     factorType: 'totp',
-    friendlyName: 'FourCircle Admin ' + Date.now(),
+    friendlyName: 'FourCircleAdmin' + Date.now(),
   });
-  if (error) { fail('signin-err', error.message); show('signin'); return; }
-  $('qr').src = data.totp.qr_code;
-  $('secret').textContent = data.totp.secret;
+  if (error) {
+    fail('signin-err', error.message
+      + ' — you can still set this up by typing the code in by hand; reload and try once more.');
+    show('signin');
+    return;
+  }
+
+  // The QR is an SVG, and which form it arrives in depends on the client
+  // version: sometimes a complete data: URI, sometimes bare markup. A bare
+  // one set as an img src renders as a broken image, which looks exactly
+  // like the server having failed when it has not.
+  const qr = String(data.totp?.qr_code || '');
+  $('qr').src = /^data:/.test(qr)
+    ? qr
+    : 'data:image/svg+xml;utf-8,' + encodeURIComponent(qr);
+
+  // The secret matters more than the picture: it is the way in when a
+  // camera will not read the code, and the only way in if the QR is broken.
+  $('secret').textContent = data.totp?.secret || '';
   $('do-enroll').dataset.factorId = data.id;
   show('enroll');
 }

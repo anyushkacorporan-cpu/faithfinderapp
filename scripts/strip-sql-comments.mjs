@@ -20,7 +20,55 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 
-export function strip(sql) {
+/**
+ * Remove `comment on ... ;` statements.
+ *
+ * They are documentation stored in the database and nothing reads them at
+ * runtime. In a paste they are a liability: they are the only long prose
+ * strings in the file, and between them they hold every remaining '--' and
+ * ';' that is inside a string literal rather than outside one.
+ *
+ * That matters because the Supabase SQL editor pre-processes the script
+ * before Postgres sees it, and it does not know that a '--' inside a string
+ * is not a comment. Strip one and the string ends early; the words after it
+ * become bare SQL, and Postgres answers about the first one it cannot place.
+ * Which is how a sentence about the OSM import produced:
+ * relation "the" does not exist.
+ *
+ * Skipping to the terminating ';' has to respect strings too -- two of these
+ * statements contain a semicolon inside their text -- or this would stop in
+ * the middle and leave worse wreckage than it cleared.
+ */
+function dropCommentOn(sql) {
+  let out = '';
+  let i = 0;
+  const n = sql.length;
+  while (i < n) {
+    if (/^comment\s+on\b/i.test(sql.slice(i, i + 12))
+        && (i === 0 || /[\s;]/.test(sql[i - 1]))) {
+      let j = i;
+      while (j < n) {
+        if (sql[j] === "'") {
+          j++;
+          while (j < n) {
+            if (sql[j] === "'" && sql[j + 1] === "'") { j += 2; continue; }
+            if (sql[j] === "'") { j++; break; }
+            j++;
+          }
+          continue;
+        }
+        if (sql[j] === ';') { j++; break; }
+        j++;
+      }
+      i = j;
+      continue;
+    }
+    out += sql[i++];
+  }
+  return out;
+}
+
+function stripComments(sql) {
   let out = '';
   let i = 0;
   const n = sql.length;
@@ -45,15 +93,26 @@ export function strip(sql) {
       continue;
     }
 
-    // Dollar quoting: $$ ... $$ or $tag$ ... $tag$. Everything between is
-    // untouchable, including anything that looks like a comment.
+    // Dollar quoting: $$ ... $$ or $tag$ ... $tag$.
+    //
+    // The body is recursed into rather than copied whole. It used to be
+    // copied, on the reasoning that a function body is untouchable -- and
+    // that left the comments inside function bodies in place, which is
+    // where this bit me: a comment I added INSIDE a body, explaining this
+    // very problem, contained a quoted '--' and a semicolon, and broke the
+    // file it was meant to fix.
+    //
+    // Recursing is safe because the same string-aware logic applies at
+    // every depth: a '--' inside a string stays, a '--' outside one goes.
+    // The quotes that open and close the body are kept verbatim.
     const dollar = /^\$[A-Za-z_][A-Za-z0-9_]*\$|^\$\$/.exec(sql.slice(i));
     if (dollar) {
       const tag = dollar[0];
       const end = sql.indexOf(tag, i + tag.length);
-      const stop = end === -1 ? n : end + tag.length;
-      out += sql.slice(i, stop);
-      i = stop;
+      if (end === -1) { out += sql.slice(i); i = n; continue; }
+      const body = sql.slice(i + tag.length, end);
+      out += tag + stripComments(body) + tag;
+      i = end + tag.length;
       continue;
     }
 
@@ -67,6 +126,11 @@ export function strip(sql) {
     out += sql[i++];
   }
 
+  return out;
+}
+
+export function strip(sql) {
+  const out = stripComments(dropCommentOn(sql));
   // Collapse the blank lines the comments left behind.
   return out.split('\n').map(l => l.replace(/[ \t]+$/, ''))
             .filter((l, k, a) => !(l === '' && a[k - 1] === ''))
