@@ -12,9 +12,15 @@
 --   2. Paste the whole file into the Supabase SQL editor and run it.
 --   3. Read the table it prints at the end. Every row should say 'yes'.
 --
--- It is one transaction: if anything fails, nothing is applied and you can
--- fix it and run the whole thing again. Every part is also safe to run twice
--- on its own, so a second run after a success changes nothing.
+-- IF IT STOPS PARTWAY, JUST RUN THE WHOLE FILE AGAIN.
+--
+-- Every part of this is written to be safe to run twice: columns are added
+-- "if not exists", functions and policies are replaced rather than created,
+-- and the admin row is an "on conflict do nothing". So a second run after a
+-- failure finishes the job, and a second run after a success changes
+-- nothing. That, rather than a transaction, is what makes this safe -- the
+-- SQL editor does not reliably hold one transaction across a file this long,
+-- which is a thing I learned the hard way on this very file.
 --
 -- Contains, in order:
 --   54_admin_audit.sql
@@ -1166,30 +1172,26 @@ end $$;
 -- is what every policy, view and function above checks, so this row is the
 -- whole of the access.
 --
--- The address goes in one place and is read three times: to find the
--- account, to refuse to finish if there is no such account, and to show you
--- at the end that the right one was picked. A temporary table rather than
--- three copies of the same string, because two of three edited is worse
--- than none.
+-- The address goes in one place: a variable inside the block that uses it.
+--
+-- This was a temporary table at first, so the same string could be read by
+-- several statements. It worked everywhere I tested it and failed in the
+-- Supabase SQL editor with "relation _fc_admin does not exist" -- the editor
+-- does not keep one transaction across the whole file the way psql does, and
+-- "on commit drop" took the table away between statements. A variable in a
+-- single block cannot have that problem, because there is nothing to carry
+-- from one statement to the next.
 
-create temp table _fc_admin (email text) on commit drop;
-insert into _fc_admin values
-  ('you@example.com');   -- <<< CHANGE THIS, and nothing else
-
-insert into admins (user_id)
-select u.id from auth.users u join _fc_admin a on lower(u.email) = lower(a.email)
-on conflict (user_id) do nothing;
-
--- No match means nobody would be an admin. Better to stop here than to
--- finish, find an empty dashboard, and go looking for the reason in the
--- policies.
 do $$
 declare
-  addr  text;
+  addr  text := 'you@example.com';   -- <<< CHANGE THIS, and nothing else
   list  text;
   extra bigint;
 begin
-  select email into addr from _fc_admin;
+  insert into admins (user_id)
+  select u.id from auth.users u where lower(u.email) = lower(addr)
+  on conflict (user_id) do nothing;
+
   if exists (select 1 from admins a join auth.users u on u.id = a.user_id
               where lower(u.email) = lower(addr)) then
     return;
@@ -1215,8 +1217,7 @@ begin
 
   -- Composed into one string and raised with a single placeholder: RAISE
   -- counts its own % markers, and '%%' is a literal percent sign, not a
-  -- third slot. Getting that wrong makes the guard itself fail to compile,
-  -- which is a worse error than the one it is trying to report.
+  -- second slot.
   raise exception '%', (
     'No FourCircle account signs in with ' || addr
     || '. Nothing has been applied.'
