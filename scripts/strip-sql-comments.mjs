@@ -20,7 +20,56 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 
+/**
+ * Remove `comment on ... ;` statements.
+ *
+ * They are documentation stored in the database and nothing reads them at
+ * runtime. In a paste they are a liability: they are the only long prose
+ * strings in the file, and between them they hold every remaining '--' and
+ * ';' that is inside a string literal rather than outside one.
+ *
+ * That matters because the Supabase SQL editor pre-processes the script
+ * before Postgres sees it, and it does not know that a '--' inside a string
+ * is not a comment. Strip one and the string ends early; the words after it
+ * become bare SQL, and Postgres answers about the first one it cannot place.
+ * Which is how a sentence about the OSM import produced:
+ * relation "the" does not exist.
+ *
+ * Skipping to the terminating ';' has to respect strings too -- two of these
+ * statements contain a semicolon inside their text -- or this would stop in
+ * the middle and leave worse wreckage than it cleared.
+ */
+function dropCommentOn(sql) {
+  let out = '';
+  let i = 0;
+  const n = sql.length;
+  while (i < n) {
+    if (/^comment\s+on\b/i.test(sql.slice(i, i + 12))
+        && (i === 0 || /[\s;]/.test(sql[i - 1]))) {
+      let j = i;
+      while (j < n) {
+        if (sql[j] === "'") {
+          j++;
+          while (j < n) {
+            if (sql[j] === "'" && sql[j + 1] === "'") { j += 2; continue; }
+            if (sql[j] === "'") { j++; break; }
+            j++;
+          }
+          continue;
+        }
+        if (sql[j] === ';') { j++; break; }
+        j++;
+      }
+      i = j;
+      continue;
+    }
+    out += sql[i++];
+  }
+  return out;
+}
+
 export function strip(sql) {
+  sql = dropCommentOn(sql);
   let out = '';
   let i = 0;
   const n = sql.length;

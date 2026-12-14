@@ -821,7 +821,11 @@ begin
   select max(created_at) into last from account_mail_queue
    where kind = 'connect_reminder' and event_id = p_event_id;
   if last is not null and last > now() - interval '3 days' then
-    raise exception 'they were reminded about this event on % -- give it a few days',
+    -- No '--' in the text. The Supabase SQL editor strips what it thinks
+    -- are comments before Postgres sees the script, and it does not know
+    -- that a '--' inside a string is not one; the string then ends early
+    -- and the rest of the line becomes loose SQL.
+    raise exception 'they were reminded about this event on %, so give it a few days',
       to_char(last, 'Mon DD');
   end if;
 
