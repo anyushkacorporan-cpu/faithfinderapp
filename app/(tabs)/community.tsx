@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   TextInput, Modal, Alert, Image, ActivityIndicator, RefreshControl} from 'react-native';
@@ -17,6 +17,10 @@ import { getCurrentCityState } from '../../src/lib/userLocation';
 import { useSettings } from '../../src/lib/settingsStore';
 import { useTranslation } from '../../src/lib/i18n';
 import { PostCard } from '../../src/components/PostCard';
+import { SuspensionBanner } from '../../src/components/SuspensionBanner';
+import { fetchSuspension } from '../../src/lib/profileSync';
+import { blockedToast, isActive } from '../../src/lib/suspension';
+import type { Suspension } from '../../src/lib/suspension';
 import { PostShareSheet } from '../../src/components/PostShareSheet';
 import { usePosts, addPost, toggleLike, Post, editPost, deletePost, reportPost, isAuthoredBy,
   loadMorePosts, useFeedPaging, syncPostsFromServer } from '../../src/lib/postsStore';
@@ -85,6 +89,11 @@ export default function CommunityScreen() {
   const peopleResults: PersonResult[] = peopleQuery.trim()
     ? searchPeople(peopleQuery, { excludeId: user.id })
     : [];
+  // Asked of the server on open rather than remembered, because a
+  // suspension can start or end while the app is running.
+  const [suspension, setSuspension] = useState<Suspension | null>(null);
+  useEffect(() => { void fetchSuspension().then(setSuspension); }, []);
+
   const [newPostText, setNewPostText] = useState('');
   const [isPosting, setIsPosting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -108,6 +117,17 @@ export default function CommunityScreen() {
 
   async function handleCreatePost() {
     if (isPosting) return;
+    // The database refuses this anyway. Stopping here is about saying why:
+    // without it the button does nothing, which reads as a broken app and
+    // arrives as a support email rather than as an answer. isActive is
+    // re-checked rather than trusted, so a suspension that expired while
+    // the app was open does not keep somebody out.
+    if (isActive(suspension)) {
+      const t = blockedToast(suspension!, tx);
+      showToast(t.title, t.body, 'error');
+      setShowCreate(false);
+      return;
+    }
     // A post needs *something* — but photos are something. Requiring text
     // meant attaching pictures, tapping Post, and watching nothing happen,
     // with no error to explain it.
@@ -290,6 +310,7 @@ export default function CommunityScreen() {
               if (fromBottom < layoutMeasurement.height) void loadMorePosts();
             }}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={c.gold} colors={[c.gold]} />}>
+        <SuspensionBanner suspension={isActive(suspension) ? suspension : null} />
         {posts.length === 0 && activeTab === 'foryou' && (
           <View style={s.emptyFeed}>
             <Ionicons name="people-outline" size={48} color={c.placeholder} />

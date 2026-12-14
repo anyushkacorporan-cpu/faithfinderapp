@@ -1280,6 +1280,13 @@ const translations: Record<string, Record<Lang, string>> = {
   esx99: { English: 'photos', Español: 'fotos' },
   esx100: { English: 'seats left', Español: 'asientos disponibles' },
   esx101: { English: 'were added — a post can have up to', Español: 'se añadieron — una publicación puede tener hasta' },
+  esx102: { English: 'Your account is suspended', Español: 'Tu cuenta está suspendida' },
+  esx103: { English: 'You cannot post, comment or join events.', Español: 'No puedes publicar, comentar ni unirte a eventos.' },
+  esx104: { English: 'You cannot post, comment or join events until', Español: 'No puedes publicar, comentar ni unirte a eventos hasta el' },
+  esx105: { English: 'You can still sign in and read, and your tickets are safe.', Español: 'Puedes seguir iniciando sesión y leyendo, y tus entradas están a salvo.' },
+  esx106: { English: 'If you think this is a mistake, reply to any FourCircle email and a person will read it.', Español: 'Si crees que es un error, responde a cualquier correo de FourCircle y una persona lo leerá.' },
+  esx107: { English: 'You can post again after', Español: 'Podrás volver a publicar después del' },
+  esx108: { English: 'You cannot post while your account is suspended.', Español: 'No puedes publicar mientras tu cuenta esté suspendida.' },
 
   // ── Auth errors ─────────────────────────────────────────────────────────
   // Every sign-in and sign-up failure reaches the screen as an English

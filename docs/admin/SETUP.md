@@ -20,7 +20,7 @@ Nothing is applied when it stops.
 If anything goes wrong it stops and changes nothing, so you can fix it and
 paste the same thing again. Running it twice is harmless.
 
-That file is six migrations (54 to 59) plus the row that makes you an admin,
+That file is seven migrations (54 to 60) plus the row that makes you an admin,
 stitched together. You can run them one at a time instead if you prefer;
 they are in `supabase/` under their own numbers.
 

@@ -177,19 +177,44 @@ will say which way it went.
 
 ---
 
-## 8. Taking down an account — not built
+## 8. Suspending an account
 
-Your original list had this and I did not build it, on purpose.
+Find a test account in **Accounts** — search by name.
 
-Suspending or banning an account is not a dashboard feature; it needs a new
-column and a rule change on posts, events and profiles — it changes how the
-whole app decides who may do what. That is a decision, not a detail, so it
-is waiting on you. The Accounts card says so on screen.
+| | |
+|---|---|
+| **Expect** | **Suspend 7 days**, **Suspend 30 days**, **Ban**. |
+| **Do** | Press **Suspend 7 days**. |
+| **Expect** | It asks for a reason, saying the account is shown that sentence. An empty reason cancels. Then it confirms. |
+| **Expect** | The card now says *suspended until …* and offers only **Lift the suspension**. |
 
-What you **can** do today: search the account in **Accounts** to see what it
-is, and remove its content through **Reports**.
+Now sign in to the app as that account.
 
----
+| | |
+|---|---|
+| **Expect** | A red banner at the top of the feed: what you cannot do, until when, that you can still read and your tickets are safe, and your reason in quotes. |
+| **Do** | Try to post. |
+| **Expect** | *"You can post again after …"* — not a silent failure. |
+| **Do** | Try to like something, follow somebody, buy a ticket. |
+| **Expect** | All refused. |
+| **Do** | Try to change your bio or display name. |
+| **Expect** | It does not stick. That is on purpose: otherwise the abuse just moves into the bio. |
+| **But** | Notification settings and privacy toggles still work, and you can still delete your own old posts and report things. |
+
+Then **Lift the suspension** and check the banner is gone and posting works.
+
+**Two things you cannot do, by design:** suspend yourself, and suspend
+another administrator. Both are refused with a sentence saying why. Try them.
+
+### A suspended organiser's money
+
+| | |
+|---|---|
+| **Do** | Suspend an organiser who has a payout waiting, then open **Payouts**. |
+| **Expect** | The card says **Organiser suspended**, explains that the ticket holders keep their tickets, and has **no Send button**. |
+| **Proves** | A payout cannot be pulled back once Stripe sends it, so it waits. The people who bought tickets are not the people who did anything wrong, so the event goes ahead. |
+
+Lift the suspension and the Send button comes back.
 
 ## 9. Did the emails actually go?
 

@@ -21,6 +21,7 @@ const FILES = [
   '57_registration_address.sql',
   '58_admin_counts_v2.sql',
   '59_account_mail.sql',
+  '60_suspension.sql',
 ];
 
 const rule = (t) => `
@@ -189,7 +190,12 @@ union all select 'The home screen can count refunds and the waitlist',
 union all select 'Admin actions are logged',
        case when to_regclass('public.admin_actions') is not null then 'yes' else 'NO' end
 union all select 'Emails have a queue to wait in',
-       case when to_regclass('public.account_mail_queue') is not null then 'yes' else 'NO' end;
+       case when to_regclass('public.account_mail_queue') is not null then 'yes' else 'NO' end
+union all select 'Accounts can be suspended and banned',
+       case when to_regprocedure('suspend_account(uuid,integer,text)') is not null
+            then 'yes' else 'NO' end
+union all select 'A suspended organiser''s payout waits',
+       case when to_regclass('public.suspended_organizers') is not null then 'yes' else 'NO' end;
 `;
 
 writeFileSync(join(ROOT, 'supabase/APPLY_ALL.sql'), out);
