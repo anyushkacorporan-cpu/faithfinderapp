@@ -32,7 +32,30 @@ console.log(`  ${file}: ${sql.split('\n').length} lines`);
 // Supabase requires TLS, and its pooler presents a certificate this does not
 // need to verify: the host is already trusted, and refusing to connect over
 // a certificate detail would be the wrong trade here.
-const client = new pg.Client({ connectionString: url, ssl: process.env.NO_SSL ? false : { rejectUnauthorized: false } });
+// The password can be supplied separately, and when it is, it wins.
+//
+// A generated password routinely contains @ # / ? or %, and every one of
+// those means something inside a URL. Embedded in a connection string they
+// have to be percent-encoded, which is a step nobody should have to know
+// about and which fails silently: the string still parses, it just carries
+// the wrong password, and the server answers "password authentication
+// failed" as though you typed it wrong.
+//
+// Passed as its own value there is nothing to encode and nothing to get
+// wrong, whatever is in it.
+const cfg = { ssl: process.env.NO_SSL ? false : { rejectUnauthorized: false } };
+if (process.env.DB_PASSWORD) {
+  const u = new URL(url);
+  cfg.host = u.hostname;
+  cfg.port = Number(u.port || 5432);
+  cfg.user = decodeURIComponent(u.username);
+  cfg.database = u.pathname.replace(/^\//, '') || 'postgres';
+  cfg.password = process.env.DB_PASSWORD;
+} else {
+  cfg.connectionString = url;
+}
+
+const client = new pg.Client(cfg);
 
 try {
   await client.connect();
