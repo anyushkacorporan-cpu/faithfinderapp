@@ -170,11 +170,18 @@ async function tagTransfer(
  *
  * TWO SHAPES, AND WHY THEY ARE NOT ONE
  *
- * A cancelled event returns everything the buyer paid — ticket, platform fee
+ * A cancelled event returns everything the buyer paid — ticket, service fee
  * and the card processing fee. Every other approved refund returns the ticket
- * price alone and the two fees are kept. The terms say so, and the reason is
- * that a cancelled event is our failure to deliver while a change of mind is
- * not, and the work of taking the payment was done either way.
+ * price AND the service fee, keeping back only Stripe's processing fee.
+ *
+ * The difference between the two is now exactly Stripe's cut, and the reason
+ * is what each case costs us. Giving back our own service fee costs nothing:
+ * we collected it and we return it, and the reversal takes the ticket price
+ * off the organiser, so the platform nets zero either way. Giving back
+ * Stripe's fee costs real money, because Stripe does not return it on a
+ * refund — so on a cancelled event FourCircle pays it out of pocket, which is
+ * right when the event was our side's failure to deliver, and not something
+ * to do every time somebody changes their mind.
  *
  * `full` is Stripe's easy case: refund the whole charge with
  * reverse_transfer, and the entire transfer comes back — which is exactly the
@@ -182,7 +189,7 @@ async function tagTransfer(
  * _fee gives up our own fee at the same time, which is what "including both
  * fees" means from our side.
  *
- * `ticket_only` cannot use reverse_transfer at all. On a partial refund
+ * `ticket_and_service` cannot use reverse_transfer at all. On a partial refund
  * Stripe reverses a share of the transfer proportional to the refund, so
  * refunding $20 of a $22.15 charge would claw back about $18.06 from an
  * organiser who was paid $20, leaving them $1.94 ahead and us short. So the
@@ -191,9 +198,10 @@ async function tagTransfer(
  *
  * WHAT STRIPE KEEPS EITHER WAY
  *
- * Its processing fee. A refunded charge does not return it, so a cancelled
- * event costs FourCircle that fee per ticket — about 95c on a $20 ticket.
- * That is the price of the promise in the terms, and it is deliberate.
+ * Its processing fee. A refunded charge does not return it. On a cancelled
+ * event FourCircle absorbs it — about 95c on a $20 ticket — which is the
+ * price of the promise in the terms. On an ordinary refund the buyer bears
+ * it, and it is the only thing they do not get back.
  *
  * WHEN THE REVERSAL FAILS
  *
@@ -205,7 +213,7 @@ async function tagTransfer(
 async function refundTicket(
   admin: ReturnType<typeof createClient>,
   ticket: Record<string, unknown>,
-  kind: 'full' | 'ticket_only',
+  kind: 'full' | 'ticket_and_service',
   eventName: string,
 ): Promise<{ ok: true; refunded: number; owed: number } | { ok: false; error: string }> {
   const intentId = String(ticket.payment_intent_id ?? '');
@@ -229,15 +237,35 @@ async function refundTicket(
 
   const ticketPrice = +(Number(ticket.price_per_ticket ?? 0) * Number(ticket.quantity ?? 1)).toFixed(2);
   const everything = Number(ticket.total_paid ?? 0);
-  const amount = kind === 'full' ? everything : ticketPrice;
+
+  // What comes back on an ordinary refund: the ticket AND FourCircle's
+  // service fee. Only Stripe's processing fee is kept, and only because
+  // Stripe keeps it -- it is not returned on a refund by anybody, and
+  // pretending otherwise would mean paying it twice out of our own pocket.
+  //
+  // This costs FourCircle nothing. We collected the service fee and we give
+  // it back; the reversal below takes the ticket price off the organiser.
+  // Net zero for the platform, and the buyer is out only Stripe's cut.
+  //
+  // A CANCELLED event is still 'full' and still returns everything,
+  // processing fee included, with FourCircle absorbing Stripe's cut. The
+  // buyer did nothing wrong there and should lose nothing at all.
+  const serviceFee = Number(ticket.platform_fee ?? 0);
+  const amount = kind === 'full'
+    ? everything
+    : +(ticketPrice + serviceFee).toFixed(2);
   if (!(amount > 0)) return { ok: false, error: 'Nothing to refund.' };
+  // Never more than was actually paid. If the stored fee and the stored
+  // total ever disagree -- an old row, a price edited after a sale -- the
+  // thing that must not happen is refunding somebody more than they gave us.
+  const safeAmount = everything > 0 ? Math.min(amount, everything) : amount;
 
   let owed = 0;
 
   if (kind === 'full') {
     await stripe('refunds', 'POST', {
       payment_intent: intentId,
-      amount: String(Math.round(amount * 100)),
+      amount: String(Math.round(safeAmount * 100)),
       reverse_transfer: 'true',
       refund_application_fee: 'true',
       ...meta,
@@ -245,9 +273,14 @@ async function refundTicket(
   } else {
     // Order matters. The buyer is refunded first and unconditionally; the
     // reversal is the part allowed to fail.
+    // refund_application_fee is deliberately NOT set. On a partial refund
+    // Stripe returns a PROPORTION of the application fee, which would be
+    // most of the service fee and not all of it. Refunding the exact figure
+    // from the platform balance and reversing only the ticket price off the
+    // organiser gets the same place with no rounding to argue about.
     await stripe('refunds', 'POST', {
       payment_intent: intentId,
-      amount: String(Math.round(amount * 100)),
+      amount: String(Math.round(safeAmount * 100)),
       ...meta,
     });
 
@@ -277,19 +310,19 @@ async function refundTicket(
 
   await admin.from('tickets').update({
     status: 'refunded',
-    refunded_amount: amount,
+    refunded_amount: safeAmount,
     refunded_at: new Date().toISOString(),
   }).eq('id', ticket.id);
 
   // The seat goes back on sale unless the whole event is off.
-  if (kind === 'ticket_only') {
+  if (kind === 'ticket_and_service') {
     await admin.rpc('release_seats', {
       p_event_id: eventId,
       p_quantity: Number(ticket.quantity ?? 1),
     });
   }
 
-  return { ok: true, refunded: amount, owed };
+  return { ok: true, refunded: safeAmount, owed };
 }
 
 /**
@@ -808,7 +841,7 @@ Deno.serve(async (req) => {
     // An approved request on a cancelled event returns everything; any other
     // approval returns the ticket price. The organiser does not get to choose
     // which, because the fees are not theirs to give back.
-    const kind = event?.lifecycle === 'cancelled' ? 'full' : 'ticket_only';
+    const kind = event?.lifecycle === 'cancelled' ? 'full' : 'ticket_and_service';
     const result = await refundTicket(
       admin,
       { ...ticket, organizer_id: event?.organizer_id },
