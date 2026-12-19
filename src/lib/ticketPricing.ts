@@ -132,3 +132,40 @@ export function priceBreakdown(price: number, quantity: number): Breakdown {
 export function organizerPayoutPerTicket(price: number): number {
   return price > 0 ? toCents(price) : 0;
 }
+
+/**
+ * What a refund gives back.
+ *
+ * Two kinds, and the difference between them is exactly Stripe's cut.
+ *
+ *   'cancelled'  everything the buyer paid, processing fee included.
+ *   'approved'   the ticket price and our service fee. Stripe's processing
+ *                fee is kept back, because Stripe keeps it.
+ *
+ * WHY GIVING BACK OUR OWN FEE IS FREE AND GIVING BACK STRIPE'S IS NOT
+ *
+ * We collected the service fee, so returning it costs us what we were never
+ * going to keep: the refund comes off our balance and the ticket price is
+ * reversed off the organiser's, and the platform nets zero. Stripe's fee is
+ * different. A refunded charge does not return it to anybody, so refunding
+ * it means paying it a second time out of our own money. On a cancelled
+ * event that is right, because the event not happening is our side's
+ * failure to deliver. On a change of mind it is not.
+ *
+ * This is the spec. supabase/functions/payments/index.ts is what actually
+ * calls Stripe, and the two have to agree — the same bargain as the fee
+ * constants above.
+ */
+export type RefundKind = 'cancelled' | 'approved';
+
+export function refundAmount(b: Breakdown, kind: RefundKind): number {
+  if (b.free) return 0;
+  return kind === 'cancelled'
+    ? b.total
+    : toCents(b.subtotal + b.platformFee);
+}
+
+/** What the buyer does not get back. Zero on a cancellation. */
+export function refundShortfall(b: Breakdown, kind: RefundKind): number {
+  return toCents(b.total - refundAmount(b, kind));
+}

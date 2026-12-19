@@ -140,7 +140,9 @@ function bodyLine(kind: EmailKind, paid: boolean): string {
       ? "You'll get all of your money back, fees included, to the card you paid with. It usually takes 5 to 10 business days."
       : "This one was free, so there's nothing to refund.";
     case 'refunded':   return paid
-      ? "We've sent the ticket price back to the card you paid with. It usually takes 5 to 10 business days. Service fees aren't included."
+      // The card processing fee is the one thing that does not come back,
+      // and saying why stops it reading as a charge we kept.
+      ? "We've sent the ticket price and the FourCircle service fee back to the card you paid with. It usually takes 5 to 10 business days. The card processing fee isn't included, because the card network doesn't return it."
       : "Your spot is free again. Nothing was paid, so there's nothing to refund.";
     // The organiser's. Five business days is what the terms promise the
     // attendee, so it is the only number that belongs in this email.

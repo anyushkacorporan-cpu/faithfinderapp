@@ -313,13 +313,25 @@ test('a cancelled free event does not promise a refund', () => {
   assert.match(html, /nothing to refund/);
 });
 
-test('an approved refund says the fees are not coming back', () => {
-  // The opposite of a cancellation, and the difference is the whole point:
-  // cancelled gives everything back, an approved refund keeps the fees.
+test('an approved refund says the service fee IS coming back, and which one is not', () => {
+  // The difference between this and a cancellation is now exactly Stripe's
+  // cut. An approved refund returns the ticket price and our service fee;
+  // the card processing fee is the only thing kept, and only because the
+  // card network keeps it.
   const text = renderText('refunded', event, { ...ticket, amount: '$48.00' });
-  assert.match(text, /Service fees/);
-  assert.doesNotMatch(text, /fees included/);
+  assert.match(text, /service fee back/);
+  assert.match(text, /processing fee isn't included/);
+  // The reason matters as much as the fact. Without it, a fee we did not
+  // keep reads as a fee we kept.
+  assert.match(text, /card network doesn't return it/);
   assert.match(renderHtml('refunded', event, { ...ticket, amount: '$48.00' }), /\$48\.00/);
+});
+
+test('a cancellation still returns absolutely everything', () => {
+  // The one case where FourCircle absorbs Stripe's fee, because the event
+  // not happening is not the buyer's doing.
+  const text = renderText('cancelled', event, ticket);
+  assert.match(text, /all of your money back, fees included/);
 });
 
 test('only the fields that changed are listed', () => {
