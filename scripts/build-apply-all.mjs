@@ -22,6 +22,7 @@ const FILES = [
   '58_admin_counts_v2.sql',
   '59_account_mail.sql',
   '60_suspension.sql',
+  '61_admin_views_not_anon.sql',
 ];
 
 const rule = (t) => `

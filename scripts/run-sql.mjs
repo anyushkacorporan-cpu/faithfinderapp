@@ -18,11 +18,32 @@
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
 
-const url = process.env.DB_URL;
+/**
+ * Where to connect, when nobody says.
+ *
+ * DB_URL still wins. But a fresh terminal has neither the address nor the
+ * password, and asking for both is how a one-command job becomes a
+ * three-command job that fails on whichever one you forget. None of this is
+ * secret -- the project ref is in docs/admin/config.js and the region is on
+ * the project's own settings page -- so the only thing that ever has to be
+ * typed is the password.
+ *
+ * The SESSION pooler, port 5432, deliberately. The direct host
+ * (db.<ref>.supabase.co) is IPv6-only now and will not resolve on most home
+ * connections; the TRANSACTION pooler on 6543 does not handle long
+ * multi-statement scripts, which is exactly what this runs.
+ */
+const PROJECT_REF = 'mmhpfiabbpzaizkjozjq';
+const POOLER_HOST = 'aws-0-us-east-2.pooler.supabase.com';
+const DEFAULT_URL =
+  `postgresql://postgres.${PROJECT_REF}@${POOLER_HOST}:5432/postgres`;
+
+const url = process.env.DB_URL || (process.env.DB_PASSWORD ? DEFAULT_URL : '');
 const file = process.argv[2];
 
 if (!url || !file) {
-  console.error('  DB_URL=... node scripts/run-sql.mjs <file.sql>');
+  console.error('  DB_PASSWORD=... node scripts/run-sql.mjs <file.sql>');
+  console.error('  (or set DB_URL to connect somewhere else)');
   process.exit(1);
 }
 
