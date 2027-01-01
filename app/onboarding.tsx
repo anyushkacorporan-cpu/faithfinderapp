@@ -14,6 +14,7 @@ import { updateAppearancePrefs } from '../src/lib/settingsStore';
 import { SLIDES, Slide } from '../src/lib/onboardingSlides';
 import { getUser } from '../src/lib/userStore';
 import { markOnboardingSeen, hasSeenOnboarding, hydrated } from '../src/lib/onboarding';
+import Logo from '../src/components/Logo';
 
 /**
  * What someone sees once their account exists, before the app itself.
@@ -132,18 +133,11 @@ export default function Onboarding() {
           every edge of the screen. */}
       <SafeAreaView style={s.topBar} edges={['top']} pointerEvents="box-none">
         <View style={s.topRow}>
-          <View style={s.brand}>
-            {/* Drawn, not typed. A cross typed as a character is a glyph the
-                font decides how to render, and on some devices it arrives
-                looking like an emoji. Two gold bars are the same mark the
-                app's own Logo draws, at the same proportions, and they look
-                the same on every phone. */}
-            <View style={s.cross}>
-              <View style={s.crossV} />
-              <View style={s.crossH} />
-            </View>
-            <Text style={s.brandTxt}>FourCircle</Text>
-          </View>
+          {/* The Logo component, not a second hand-drawn copy of the
+              wordmark. Onboarding drew its own cross and set the name in
+              Playfair, so the mark had two definitions and removing the
+              cross would only have got one of them. */}
+          <Logo size="small" tint="#fff" />
 
           {/* Skip is the only one that leaves the screen, so it sits up
               here on its own, away from the two that only move between
@@ -220,13 +214,7 @@ function LanguageGate({ onPick }: { onPick: (lang: Lang) => void }) {
     <LinearGradient colors={scrim} locations={[0, 0.45, 1]} style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
         <View style={s.topRow}>
-          <View style={s.brand}>
-            <View style={s.cross}>
-              <View style={s.crossV} />
-              <View style={s.crossH} />
-            </View>
-            <Text style={s.brandTxt}>FourCircle</Text>
-          </View>
+          <Logo size="small" tint="#fff" />
         </View>
 
         <View style={s.gate}>
@@ -444,11 +432,6 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     gap: 10, paddingHorizontal: 18, paddingTop: 6,
   },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cross: { width: 12, height: 18, alignItems: 'center', justifyContent: 'center' },
-  crossV: { position: 'absolute', width: 2, height: 18, backgroundColor: GOLD },
-  crossH: { position: 'absolute', top: 5, width: 12, height: 2, backgroundColor: GOLD },
-  brandTxt: { fontFamily: 'PlayfairDisplay_700Bold', fontSize: 17, color: '#fff' },
 
   progress: {
     flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5,

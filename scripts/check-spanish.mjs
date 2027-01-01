@@ -80,6 +80,9 @@ if (untranslated.length) {
  */
 const LEAVE_IN_ENGLISH = new Set([
   'FourCircle',
+  // The wordmark, set in caps to match the logo artwork. A brand name in
+  // any language, and not a shout.
+  'FOURCIRCLE',
   'support@fourcircle.app',
   'you@example.com', 'pastor@yourchurch.org', 'info@yourchurch.org',
   'www.yourchurch.org',
