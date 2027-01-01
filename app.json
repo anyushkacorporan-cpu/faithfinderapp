@@ -11,7 +11,10 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.fourcircle",
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "plugins": [
       "expo-router",
@@ -37,20 +40,35 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "FourCircle uses your photos so you can set a profile or cover photo and add pictures to your posts and events.",
-          "cameraPermission": "FourCircle uses your camera so you can take a photo for your profile or a post."
+          "photosPermission": "FourCircle uses your photo library so you can add pictures to posts and comments, and set your profile photo, cover photo, church photos and event images.",
+          "cameraPermission": "FourCircle uses the camera so you can take a profile photo, and so event organizers can scan ticket QR codes at the door to check people in.",
+          "microphonePermission": false
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "FourCircle uses your location to show churches and events near you."
+          "locationWhenInUsePermission": "FourCircle uses your location to show churches and events near you, and to tag a post with your city and state when you choose to add it.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": "FourCircle uses your precise location to sort churches and events by how far away they are."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "FourCircle uses your camera to scan ticket QR codes when you check people in at your event."
+          "cameraPermission": "FourCircle uses the camera so you can take a profile photo, and so event organizers can scan ticket QR codes at the door to check people in.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "FourCircle adds an event to your calendar when you tap Add to Calendar on an event, so you do not forget when it is.",
+          "remindersPermission": false
         }
       ]
     ],
